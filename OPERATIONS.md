@@ -15,9 +15,11 @@
 
 ## 운영 상태와 장애 알림
 
+알림을 조사할 때는 먼저 운영 배포의 상태·커밋, Cloudflare Worker의 `ops-runner.tick`, GitHub Actions의 실제 실행 시각을 읽기 전용으로 대조한다. Worker의 `backup_inspection_failed`는 GitHub 조회 실패이므로 백업 자체의 실패와 구분한다. Vercel의 조회 가능한 로그 구간에 기록이 없더라도 전체 무장애로 판단하지 않는다. 배포·롤백·Secret·운영 DB는 승인 없이 바꾸지 않는다.
+
 GitHub Actions는 12시간 주기(UTC 03·15시)로 예약되어 앱 바깥에서 `/api/health`를 검사하고, 정상일 때 인증된 `/api/cron/ops`로 내부 상태를 점검한다. GitHub 스케줄은 지연·누락될 수 있으며 정확한 실행 시간을 보장하지 않는다. 응답이 중복 실행으로 건너뛴 점검이거나 완료 형식이 아니면 Actions는 실패로 기록한다.
 
-Vercel은 별도 경로 `/api/cron/ops-watchdog`를 매일 UTC 03시(한국 시간 12시)에 실행한다. Hobby에서는 해당 시간대 안에서 지연될 수 있다. 이 보조 점검은 GitHub의 마지막 성공이 없거나 2시간 이상 지났으면 `monitor.stale` 알림을 만들고 내부 점검·알림 재시도·보존 기간 정리도 수행한다. 수동·보조 점검은 GitHub 성공 기록을 갱신하지 않는다. 첫 배포 후 GitHub 점검이 한 번도 성공하지 않았다면 누락으로 알린다. 새 `0015_monitor_heartbeat.sql`이 먼저 적용되어야 한다.
+Vercel은 별도 경로 `/api/cron/ops-watchdog`를 매일 UTC 03시(한국 시간 12시)에 실행한다. Hobby에서는 해당 시간대 안에서 지연될 수 있다. 이 보조 점검은 외부 점검의 마지막 성공이 없거나 2시간을 넘으면 `monitor.stale` 경보 조건으로 기록하고 내부 점검·알림 재시도·보존 기간 정리도 수행한다. Worker와 GitHub Actions는 같은 `/api/cron/ops`를 호출해 동일한 성공 시각을 갱신한다. 이 시각만으로 어느 쪽이 성공했는지 판단할 수 없다. 수동·보조 점검은 그 시각을 갱신하지 않는다. 새 `0015_monitor_heartbeat.sql`이 먼저 적용되어야 한다.
 
 같은 보조 점검이 끝나면 **주간 운영 요약**(`src/server/operations/weekly-summary.ts`)을 처리한다. 한국 시간 월~일의 지난주를 아직 처리하지 않았으면 운영 알림 채널(`OPS_ALERT_WEBHOOK_URL`)로 한 번 보낸다. 월요일 실행이 빠지면 다음 날 보낸다. 내용은 볼 것이 있는 항목만 넣는다: 무료 인프라(Neon 연산·전송 사용률과 집계 기간 경과 비율로 단순 추정한 월말 사용률, 70% 이상이거나 감속·중단·확인 불가일 때; `db.connect-retry` 회복 횟수), 그 주에 생긴·해소된·진행 중인 경고, `app_failures` 상위 실패, 채팅 동기화 실패·부분 완료, 관리자 수동 작업(`ops_audit`). 모두 없으면 보내지 않고 `quiet`로 기록한다. 주별 처리는 `ops_weekly_summaries`(`migrations/0027_ops_weekly_summaries.sql`)에 먼저 선점해 한 번만 보내며, 전송 실패·수집 오류는 선점을 지워 다음 날 다시 시도하고, 1시간 넘게 `pending`인 주는 다시 선점한다. 요약 실패는 점검 응답을 바꾸지 않고 `app_failures`의 `ops.weekly-summary`로 남는다. 회복하지 못한 DB 연결 실패는 이 요약에 없으며 Vercel 오류 묶음의 `database.connect`로 확인한다. 요약 뒤에는 [재순이 자동 공지](README.md#디스코드-명령)(시상식 채널이 있을 때 하루 한 메시지, 결과는 응답의 `announcement`, 실패는 `chat.announce`)와 [Steam 예약 수집](#steam-장기-활동-수집)을 차례로 실행한다.
 
@@ -29,7 +31,7 @@ Vercel은 별도 경로 `/api/cron/ops-watchdog`를 매일 UTC 03시(한국 시�
 
 | 상태 | 기준 | 조치 |
 |---|---|---|
-| 외부 감시 누락 | GitHub 내부 점검 성공 기록 없음 또는 2시간 초과 | Actions 실행 기록·설정·스케줄 지연 확인 |
+| 외부 감시 누락 | Worker·Actions가 공유하는 외부 점검 성공 시각 없음 또는 2시간 초과 | Workers Logs와 Actions의 실제 실행 기록을 각각 확인 |
 | 환경설정 | 환경변수 검증 실패 | 관리자 화면의 변수 이름과 이유 확인, 값은 외부에 공유하지 않음 |
 | 채팅 누락 | 봇 설정 후 전체 성공이 없거나 30시간 이상 경과 | 동기화 실행 기록 확인 후 재실행 |
 | 채팅 부분 실패 | 최근 실행이 부분 완료·실패 | 호출 제한, 대상 채널 없음, 개념글·시상식 갱신 실패 구분 |
@@ -167,14 +169,14 @@ PR CI는 경로 필터로 생략하지 않아 필수 검사가 대기 상태로 
 코드 구현과 실제 보호 활성화는 별개다. PR 머지, 실행기 배포, Secrets 등록, 첫 실행 확인까지 마쳐야 운영을 맡길 수 있다. 누락된 설정을 자동으로 만들거나 유료 플랜으로 전환하지 않는다.
 
 1. CI 통과 후 PR을 머지한다. Cloudflare Workers **Free** 계정에서 `infra/ops-runner/wrangler.toml`을 대상으로 Wrangler **4.149.0**으로 배포한다. Worker의 `CRON_SECRET`, `OPS_ALERT_WEBHOOK_URL`은 서비스 Secrets로 입력하며 값을 인수·로그에 쓰지 않는다. 배포와 계정 연결은 운영자가 수행한다.
-2. Worker는 5분마다 헬스 → 기존 채팅 복구 API → 운영 점검 API 순서로 실행한다. 공개 HTTP 트리거는 없고 Durable Object의 SQLite 저장소로 중복 실행 방지와 알림 상태를 보존한다. 앱/DB 장애는 10분 지속 후, 인증 설정 오류는 즉시 개입 필요로 알린다. 알림 전송 실패도 실행 실패로 남겨 다음 주기에 재시도한다. GitHub의 기존 30분 감시와 독립적으로 작동한다. 실행마다 상태 요약 한 줄(`ops-runner.tick`, 비밀값 제외, 정상은 log·이상은 warn)을 Workers Logs에 남기고, 알림을 보낸 장애가 이어지거나 알림 전송이 실패한 때만 실행을 실패(error)로 남긴다. 10분 미만 일시 장애는 warn 요약만 남는다(`worker.mjs`의 `needsAttention`). 이 변경은 Worker를 다시 배포해야 반영된다(`wrangler.toml`의 `[observability]`, 무료 플랜 포함). 대시보드의 Worker → Observability에서 확인한다.
+2. Worker는 5분마다 헬스 → 기존 채팅 복구 API → 운영 점검 API 순서로 실행한다. 공개 HTTP 트리거는 없고 Durable Object의 SQLite 저장소로 중복 실행 방지와 알림 상태를 보존한다. 앱/DB 장애는 10분 지속 후, 인증 설정 오류는 즉시 개입 필요로 알린다. 알림 전송 실패도 실행 실패로 남겨 다음 주기에 재시도한다. GitHub Actions의 12시간 보조 감시와는 별도로 실행되지만, 앱이 기록하는 외부 점검 성공 시각은 공유한다. 실행마다 상태 요약 한 줄(`ops-runner.tick`, 비밀값 제외, 정상은 log·이상은 warn)을 Workers Logs에 남기고, 알림을 보낸 장애가 이어지거나 알림 전송이 실패한 때만 실행을 실패(error)로 남긴다. 10분 미만 일시 장애는 warn 요약만 남는다(`worker.mjs`의 `needsAttention`). 이 변경은 Worker를 다시 배포해야 반영된다(`wrangler.toml`의 `[observability]`, 무료 플랜 포함). 대시보드의 Worker → Observability에서 확인한다.
 3. GitHub `VERCEL_TOKEN`을 등록하고 정상 상태에서 **Smoke**를 수동 실행한다. 정상 배포 ID·커밋을 캐시에 등록한 뒤에만 `OPS_AUTO_ROLLBACK=1`로 활성화한다. 토큰이 없으면 기존 smoke 검사만 수행하며 summary에 자동 롤백 미활성 상태를 표시한다. 토큰/메타데이터 권한 확인이 실패하면 자동 조작을 중단한다.
 4. 백업용 직접 DB 주소와 암호화 키를 GitHub Secrets에 등록한다. 권한은 읽기 전용 계정으로 최소화한다. 키는 백업과 독립된 비밀 보관소에도 보관한다. 키 생성은 비밀 관리 도구에서 무작위 32바이트 base64로 수행하고 터미널 출력·대화에 남기지 않는다. `OPS_BACKUP_ENABLED=1` 등록 후 **Production encrypted backup**을 수동 실행하여 첫 성공을 확인한다.
 5. **Stored backup restore verification**도 수동 실행해 보관 파일 다운로드 → 복호화 → 격리 DB 복원 → 최신 마이그레이션 검증까지 확인한다. 두 백업 워크플로 첫 성공 뒤 Worker Variable도 `OPS_BACKUP_ENABLED=1`로 바꿔 재배포한다. Worker는 공개 Actions 메타데이터를 시간당 확인하여 백업 36시간·보관 파일 복원 검증 8일의 공백도 알린다. GitHub API 확인 실패는 별도 상태로 기록하며 새 토큰을 요구하지 않는다. 저장소가 비공개로 전환되면 이 감시는 설정 변경이 필요하다. 저장소는 2026-11-08~11-27 비공개였다가 다시 공개됐다. 비공개 기간에는 토큰 없는 조회가 404가 되어 Worker의 `OPS_BACKUP_ENABLED`를 `0`으로 내렸고, 공개 전환 뒤 2026-11-27에 `1`로 다시 켰다(`wrangler.toml` 기본값과 같음). 토큰 없는 조회는 IP당 시간 60회 제한이라 Cloudflare 공유 IP에서 `backup_inspection_failed`가 날 수 있으니 켠 뒤 며칠간 Workers Logs를 확인한다. 이름이 같은 GitHub Actions의 백업 활성화 설정은 별개이며 유지한다. 백업·복원 검증의 성공 여부는 해당 워크플로 실행 기록과 실패 알림으로 확인한다. 앱 관리자 화면의 같은 조회는 Vercel의 `GITHUB_ACTIONS_READ_TOKEN`(이 저장소 Actions 읽기 전용 fine-grained 토큰)이 있을 때만 동작하며, Worker 설정과는 별개다.
 
 Worker 정상 실행·Smoke baseline·최근 암호화 백업·보관 파일 복원 성공이 모두 있어야 활성화 완료다.
 
-무료 용량 계산, DB를 깨우지 않는 5분 감시와 30분 DB 점검, 백업 업로드 예산, 숨김 입력 CLI 절차는 [무료 운영 용량과 활성화](docs/free-infrastructure.md)를 따른다. Worker는 기본 주소와 사용자 도메인의 `/api/health/live`를 확인하며, DB/복구 점검은 30분 구간마다 실행한다. 실패한 DB/운영 점검은 5분마다 재확인한다. GitHub monitor는 02/32분, Smoke는 03/33분에 예약한다. 예약 지연과 실제 사용자 트래픽은 무료 DB 사용량을 추가하므로 각 공급자 Usage를 확인한다.
+무료 용량 계산, DB를 깨우지 않는 5분 감시와 30분 DB 점검, 백업 업로드 예산, 숨김 입력 CLI 절차는 [무료 운영 용량과 활성화](docs/free-infrastructure.md)를 따른다. Worker는 기본 주소와 사용자 도메인의 `/api/health/live`를 확인하며, DB/복구 점검은 30분 구간마다 실행한다. 실패한 DB/운영 점검은 5분마다 재확인한다. GitHub monitor는 UTC 03:02·15:02, Smoke는 UTC 03:03·15:03으로 예약되어 있다. 실제 시작 시각은 Actions 실행 기록을 확인한다. 예약 지연과 실제 사용자 트래픽은 무료 DB 사용량을 추가하므로 각 공급자 Usage를 확인한다.
 
 `Free usage protection`은 6시간마다 Neon 연산·전송을 조회해 `/api/cron/usage`에 기존 `CRON_SECRET`으로 보고한다. `0017_ops_usage.sql`이 필요하다. `NEON_API_KEY`는 GitHub에만 등록한다. 예산 80% 감속·90% 중단은 예약 채팅 수집·복구 진입점에서 잠금과 함께 적용되며 수동 수집·감시·백업은 유지한다. 최초 키 미등록은 실패·개입 알림으로 표시하며 보호를 임의 활성화하지 않는다. 키가 있지만 API가 실패하면 확인 불가 보고부터 감속할 수 있다. 활성화 후 키를 제거해도 기존 샘플이 24시간 지나면 감속하며(GitHub 예약 지연으로 실행 간격이 최대 14.5시간까지 벌어져 12시간에서 늘림) 중단 상태는 유지한다. 키 등록·첫 성공 전에는 실제 사용량 보호 검증 완료라고 표시하지 않는다. Worker도 `budget_paused` 응답을 실행 장애로 오인하지 않는 버전으로 함께 배포한다. 임계값·정상화·조회 공백 정책은 무료 운영 문서를 따른다.
 
