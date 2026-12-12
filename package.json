@@ -19,9 +19,9 @@
     "lint:workflows": "node scripts/lint-workflows.mjs"
   },
   "dependencies": {
-    "@vercel/functions": "^3.11.4",
-    "better-auth": "^1.7.28",
-    "next": "^16.4.6",
+    "@vercel/functions": "^3.12.1",
+    "better-auth": "^1.7.29",
+    "next": "^16.5.0",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -29,15 +29,15 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.65.0",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "babel-plugin-react-compiler": "^1.0.0",
-    "eslint": "^10.15.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.14.0",
+    "globals": "^17.15.0",
     "typescript": "~6.0.2",
     "typescript-eslint": "^8.74.0",
     "vitest": "^5.1.2"
