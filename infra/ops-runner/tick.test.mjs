@@ -126,3 +126,68 @@ it('실행 요약 로그는 허용한 상태 필드만 남기고 비밀값·웹�
   expect(line).not.toContain('test-secret');
   expect(line).not.toContain('discord.com');
 });
+
+// Worker가 백업 조회에 쓰는 GitHub 응답만 가짜 데이터로 대체한다.
+function backupRequests(modes) {
+  const f = requests();
+  const start = Date.parse('2026-12-12T18:40:00Z');
+  const artifact = (prefix, id) => ({ name: `${prefix}-${id}`, created_at: new Date(start).toISOString(), expired: false, workflow_run: { head_branch: 'main', id } });
+  let inspections = 0;
+  let mode;
+  const fetchFn = async (input, init) => {
+    const url = new URL(input);
+    if (url.hostname !== 'api.github.com') return f.fetchFn(input, init);
+    if (url.pathname.endsWith('/artifacts')) {
+      mode = modes[inspections++];
+      if (mode === 'error') return new Response(null, { status: 429 });
+      return Response.json({ artifacts: mode === 'stale' ? [] : [artifact('production-backup', 1), artifact('restore-verification', 2)] });
+    }
+    const workflow = url.pathname.endsWith('/1') ? 'production-backup' : 'production-restore-check';
+    return Response.json({ path: `.github/workflows/${workflow}.yml`, head_branch: 'main', head_repository: { full_name: 'study734/jaemangho' }, event: 'schedule', conclusion: 'success' });
+  };
+  return {
+    inspect: (minutes, state) => tick({ state, secret: 'test-secret', webhook, fetchFn, now: start + minutes * 60_000, backupEnabled: true }),
+    messages: () => f.calls.filter(c => c.url.hostname === 'discord.com').map(c => JSON.parse(c.init.body).content),
+    inspections: () => inspections,
+  };
+}
+
+it('백업 조회가 첫 재시도에 성공하면 경보와 정상화 알림을 모두 생략한다', async () => {
+  const f = backupRequests(['error', 'healthy']);
+  let state = await f.inspect(0);
+  expect(state.status).toBe('backup_inspection_failed');
+  for (const minute of [5, 10]) state = await f.inspect(minute, state);
+  expect(f.inspections()).toBe(1);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(15, state);
+  expect(f.inspections()).toBe(2);
+  expect(state.status).toBe('healthy');
+  expect(f.messages()).toEqual([]);
+});
+
+it('백업 조회가 실제로 두 번 실패하면 1회 경보하고, 정상화도 1회만 알린다', async () => {
+  const f = backupRequests(['error', 'error', 'healthy']);
+  let state = await f.inspect(0);
+  state = await f.inspect(10, state);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(15, state);
+  expect(f.inspections()).toBe(2);
+  expect(state.notified).toBe('backup_inspection_failed');
+  state = await f.inspect(20, state);
+  expect(f.messages()).toHaveLength(1);
+  state = await f.inspect(30, state);
+  await f.inspect(35, state);
+  expect(f.messages()).toHaveLength(2);
+  expect(f.messages()[0]).toContain('backup_inspection_failed');
+  expect(f.messages()[1]).toContain('[재망호 복구]');
+});
+
+it('조회에 성공했지만 실제 백업 공백이 확인되면 기존 10분 기준으로 알린다', async () => {
+  const f = backupRequests(['stale']);
+  const state = await f.inspect(0);
+  expect(state.status).toBe('backup_stale');
+  expect(f.messages()).toEqual([]);
+  await f.inspect(10, state);
+  expect(f.messages()).toHaveLength(1);
+  expect(f.messages()[0]).toContain('backup_stale');
+});
