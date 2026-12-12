@@ -53,7 +53,9 @@ export async function tick({ state = {}, secret, webhook, fetchFn = fetch, now =
   if (status === 'healthy' && backups?.status !== undefined && backups.status !== 'healthy') status = backups.status;
   if (!webhook || !allowedWebhook(webhook)) status = 'configuration';
   const since = state.status === status ? (state.since ?? now) : now;
-  const actionable = status === 'configuration' || status !== 'healthy' && now - since >= 10 * 60_000;
+  // 백업 메타데이터 조회는 15분간 실패 결과를 재사용하므로, 시간이 아닌 실제 재조회 여부도 확인한다.
+  const awaitingBackupRetry = status === 'backup_inspection_failed' && !backups?.retryFailed;
+  const actionable = status === 'configuration' || status !== 'healthy' && !awaitingBackupRetry && now - since >= 10 * 60_000;
   let notified = state.notified ?? 'healthy';
   let notificationFailed = actionable && !webhook;
   if ((actionable || status === 'healthy' && notified !== 'healthy') && notified !== status && webhook) {
