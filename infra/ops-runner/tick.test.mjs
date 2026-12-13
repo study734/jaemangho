@@ -140,7 +140,7 @@ function backupRequests(modes) {
     if (url.pathname.endsWith('/artifacts')) {
       mode = modes[inspections++];
       if (mode === 'error') return new Response(null, { status: 429 });
-      return Response.json({ artifacts: mode === 'stale' ? [] : [artifact('production-backup', 1), artifact('restore-verification', 2)] });
+      return Response.json({ artifacts: mode === 'stale' ? [] : [artifact('production-backup', 1), ...(mode === 'restore-stale' ? [] : [artifact('restore-verification', 2)])] });
     }
     const workflow = url.pathname.endsWith('/1') ? 'production-backup' : 'production-restore-check';
     return Response.json({ path: `.github/workflows/${workflow}.yml`, head_branch: 'main', head_repository: { full_name: 'study734/jaemangho' }, event: 'schedule', conclusion: 'success' });
@@ -165,29 +165,52 @@ it('백업 조회가 첫 재시도에 성공하면 경보와 정상화 알림을
   expect(f.messages()).toEqual([]);
 });
 
-it('백업 조회가 실제로 두 번 실패하면 1회 경보하고, 정상화도 1회만 알린다', async () => {
+it('백업 조회가 두 번 실패하고 정상화돼도 로그만 남긴다', async () => {
   const f = backupRequests(['error', 'error', 'healthy']);
   let state = await f.inspect(0);
   state = await f.inspect(10, state);
   expect(f.messages()).toEqual([]);
   state = await f.inspect(15, state);
   expect(f.inspections()).toBe(2);
-  expect(state.notified).toBe('backup_inspection_failed');
+  expect(runSummary(state)).toMatchObject({ status: 'backup_inspection_failed', backups: 'backup_inspection_failed', notified: 'healthy' });
   state = await f.inspect(20, state);
-  expect(f.messages()).toHaveLength(1);
+  expect(f.messages()).toEqual([]);
   state = await f.inspect(30, state);
-  await f.inspect(35, state);
-  expect(f.messages()).toHaveLength(2);
-  expect(f.messages()[0]).toContain('backup_inspection_failed');
-  expect(f.messages()[1]).toContain('[재망호 복구]');
+  expect(state.status).toBe('healthy');
+  expect(f.messages()).toEqual([]);
 });
 
-it('조회에 성공했지만 실제 백업 공백이 확인되면 기존 10분 기준으로 알린다', async () => {
-  const f = backupRequests(['stale']);
-  const state = await f.inspect(0);
-  expect(state.status).toBe('backup_stale');
+it('기존 버전에서 전송한 조회 오류를 불러와도 복구 메시지를 다시 보내지 않는다', async () => {
+  const f = backupRequests(['healthy']);
+  const state = await f.inspect(0, { status: 'backup_inspection_failed', notified: 'backup_inspection_failed' });
+  expect(state).toMatchObject({ status: 'healthy', notified: 'healthy', notificationFailed: false });
   expect(f.messages()).toEqual([]);
-  await f.inspect(10, state);
+});
+
+it('설정되지 않은 웹훅이 정상 상태를 바꾸지 않는다', async () => {
+  const f = requests();
+  const state = await tick({ secret: 'test-secret', fetchFn: f.fetchFn, now: 1 });
+  expect(runSummary(state)).toMatchObject({ status: 'healthy', notificationConfigured: false, notificationFailed: false });
+});
+
+it('잘못된 웹훅은 장애를 가리지 않고 실제 통지 시점에만 전송 실패로 남긴다', async () => {
+  const f = requests({ failure: true });
+  const args = { secret: 'test-secret', webhook: 'invalid', fetchFn: f.fetchFn };
+  let state = await tick({ ...args, now: 1 });
+  expect(state).toMatchObject({ status: 'unavailable', notificationFailed: false });
+  state = await tick({ ...args, state, now: 600001 });
+  expect(runSummary(state)).toMatchObject({ status: 'unavailable', notificationConfigured: false, notificationFailed: true });
+  expect(state.notified).toBe('healthy');
+  expect(f.calls.every(c => c.url.hostname !== 'discord.com')).toBe(true);
+});
+
+it.each([['stale', 'backup_stale'], ['restore-stale', 'restore_stale']])('조회로 확인된 %s는 기존 10분 기준으로 한 번 알린다', async (mode, status) => {
+  const f = backupRequests([mode]);
+  let state = await f.inspect(0);
+  expect(state.status).toBe(status);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(10, state);
+  await f.inspect(15, state);
   expect(f.messages()).toHaveLength(1);
-  expect(f.messages()[0]).toContain('backup_stale');
+  expect(f.messages()[0]).toContain(status);
 });
