@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { canResumeChat, syncErrorCode } from './jobs';
+import { describe, expect, it, vi } from 'vitest';
+import { canResumeChat, resumePendingChat, runChatRecovery, syncErrorCode } from './jobs';
 import { chatRecoveryPlan } from '../../lib/chat-recovery';
 import { safeFailure } from './jobs';
 import { DiscordRateLimitedError, DiscordRequestError } from '../chat/bot';
@@ -53,4 +53,16 @@ describe('제한된 자동 복구', () => {
     expect(failure).toEqual({ stage: 'aggregate', code: 'database_schema', sqlState: '42P01' });
     expect(JSON.stringify(failure)).not.toContain('secret-token');
   });
+});
+
+vi.mock('../db', () => ({ db: vi.fn(() => { throw new Error('unexpected database access'); }) }));
+
+it('leaves a 31-hour-old chat sync paused for both automatic recovery entry points', async () => {
+  const { db } = await import('../db');
+  const now = Date.parse('2026-10-11T03:00:00Z');
+  const job = { id: 'fixture', status: 'success', finishedAt: new Date(now - 31 * 3_600_000).toISOString(), result: null };
+  expect(chatRecoveryPlan(job, now).state).toBe('ready');
+  await expect(runChatRecovery()).resolves.toBe('not_needed');
+  await expect(resumePendingChat()).resolves.toBe('not_needed');
+  expect(db).not.toHaveBeenCalled();
 });

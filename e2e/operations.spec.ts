@@ -59,7 +59,7 @@ test('운영자는 감시 공백과 채팅 중단 원인·다음 조치 및 Stea
   await page.goto('/admin');
   const logs = page.getByRole('list', { name: '운영 로그', exact: true });
   await expect(logs).toContainText('사이트 장애를 뜻하지 않습니다');
-  await expect(logs).toContainText('별도 복구');
+  await expect(logs).toContainText('자동 채팅 복구 중단');
   await expect(page.getByRole('link', { name: '외부 점검 실행 기록' })).toHaveAttribute('href', /ops-monitor.yml$/);
   await mkdir('output/playwright', { recursive: true });
   await page.screenshot({ path: 'output/playwright/operations-overview.png', fullPage: true });

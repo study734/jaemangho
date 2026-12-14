@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+vi.mock('../../../../lib/friend-features', async original => ({ ...await original<typeof import('../../../../lib/friend-features')>(), GAME_RECOMMENDATIONS_ENABLED: true }));
 const fakes = vi.hoisted(() => ({ user: vi.fn(), read: vi.fn(), save: vi.fn(), clear: vi.fn(), members: vi.fn() }));
 vi.mock('@/server/steam/consent', () => ({ requireSteamUser: fakes.user, STEAM_FEATURE_NOTICE: 'steam-common-v1' }));
 vi.mock('@/server/http', () => import('../../../../server/http'));

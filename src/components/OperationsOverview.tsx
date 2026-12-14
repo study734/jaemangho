@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AUTOMATION_WORKFLOWS, actionsLink, automationDiagnosis, type AutomationEvidence, type AutomationKind } from '@/lib/automation-status';
+import { AUTOMATIC_CHAT_SYNC_ENABLED } from '@/lib/friend-features';
 import { chatRecoveryPlan } from '@/lib/chat-recovery';
 import { chatDiagnosis, recoveryDiagnosis } from '@/lib/operations-diagnostics';
 import { operationsLog } from '@/lib/operations-log';
@@ -28,7 +29,7 @@ export function OperationsOverview({ ops, automation }: { ops: Operations; autom
   });
   const latest = data?.jobs[0];
   const plan = chatRecoveryPlan(latest, now);
-  const automatic = latest && ['waiting', 'ready', 'running'].includes(plan.state);
+  const automatic = AUTOMATIC_CHAT_SYNC_ENABLED && latest && ['waiting', 'ready', 'running'].includes(plan.state);
   const needsHelp = !automatic || issues.some(issue => !['chat.failed', 'chat.interrupted', 'chat.stale'].includes(issue.id))
     || issues.some(issue => issue.at && now - Date.parse(issue.at) >= 6 * 3_600_000);
   const headline = error || !data ? '현재 상태 확인 필요'
@@ -49,8 +50,9 @@ export function OperationsOverview({ ops, automation }: { ops: Operations; autom
     {data && !issues.length && !error && <p>현재 앱 점검 기준으로 직접 처리할 항목은 없습니다.</p>}
     {data?.chatConfigured && <div className="ops-recovery-summary">
       <strong>채팅 복구 · {latest ? chatDiagnosis(latest).reason : '실행 기록 없음'}</strong>
-      <p>{latest ? recoveryDiagnosis(latest, now) : '다음 복구 실행에서 누락된 동기화를 확인합니다.'}</p>
-      <p style={styles.muted}>다음 시도는 최소 대기 후 예약 실행에서 시작합니다. 표시 시각에 즉시 실행된다는 뜻은 아닙니다.</p>
+      <p>{latest ? recoveryDiagnosis(latest, now) : AUTOMATIC_CHAT_SYNC_ENABLED
+        ? '다음 복구 실행에서 누락된 동기화를 확인합니다.' : '자동 채팅 복구 중단. 필요하면 동기화를 직접 실행하세요.'}</p>
+      {AUTOMATIC_CHAT_SYNC_ENABLED && <p style={styles.muted}>다음 시도는 최소 대기 후 예약 실행에서 시작합니다.</p>}
       <p style={styles.muted}>복구 실행기 마지막 완료: {when(data.recoveryCheckedAt)} · 전체 동기화 성공: {when(data.lastSuccess)}</p>
     </div>}
   </Panel>;

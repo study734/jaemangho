@@ -184,7 +184,7 @@ export function Home({ name, discovery, party, community, recent, week, members 
           <h2 id="play-title">지금 같이 놀기</h2>
           <p>{name}님, 멤버만 고르면 시작할 수 있어요.</p>
           <Link href="/steam" className="btn btn-primary"><ServiceMark service="steam" size={22} />같이 할 게임 찾기<UiIcon name="arrow-right" /></Link>
-          <div className="home-play-links"><Link href="/steam">오늘의 게임 뽑기 →</Link><Link href="/play">LoL · 도전 과제 →</Link></div>
+          <div className="home-play-links"><Link href="/steam">공통 게임 비교 →</Link><Link href="/play">같이 놀기 →</Link></div>
         </section>
 
       <section className="home-steam" aria-labelledby="steam-title">

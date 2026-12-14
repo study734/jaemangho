@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED, GAME_RECOMMENDATIONS_PAUSED, WEEKLY_AWARDS_ENABLED, WEEKLY_AWARDS_PAUSED } from '../../lib/friend-features';
 import { adminUser, commandAccess } from './access';
 import { ADMIN_DENIED, adminTask, type AdminTask } from './admin';
 import { acceptConsentAndPick, gameRecommendations, partyAction, steamConsentMessage } from './games';
@@ -241,6 +242,17 @@ async function deliverReply(interaction: Interaction, reply: Reply) {
   }
 }
 
+function pausedInteraction(interaction: Interaction): string | undefined {
+  if (interaction.type === 2) {
+    const { data } = interaction;
+    if (!GAME_RECOMMENDATIONS_ENABLED && data.name === '게임추천') return GAME_RECOMMENDATIONS_PAUSED;
+    if (!WEEKLY_AWARDS_ENABLED && data.name === '운영' &&
+      (data.options[0].name === '시상식채널' || data.options[0].name === '시상식게시')) return WEEKLY_AWARDS_PAUSED;
+  }
+  if (!GAME_RECOMMENDATIONS_ENABLED && interaction.type === 3 &&
+    /^(?:steamrec:|steamconsent:|party:|nudge:|lobby:\d+:recommend$)/.test(interaction.data.custom_id)) return GAME_RECOMMENDATIONS_PAUSED;
+}
+
 // No DB or upstream request before the acknowledgement: Discord requires the initial response within 3s.
 export async function receiveInteraction(request: Request, defer: (work: () => Promise<void>) => void, env: Record<string, string | undefined> = process.env): Promise<Response> {
   const key = env.DISCORD_PUBLIC_KEY;
@@ -263,6 +275,8 @@ export async function receiveInteraction(request: Request, defer: (work: () => P
   if (!env.DISCORD_CLIENT_ID || !env.DISCORD_GUILD_ID || interaction.application_id !== env.DISCORD_CLIENT_ID || interaction.guild_id !== env.DISCORD_GUILD_ID) {
     return Response.json({ type: 4, data: { ...privateMessage('재망호 서버에서만 이용할 수 있는 명령이에요.'), flags: 64 } });
   }
+  const paused = pausedInteraction(interaction);
+  if (paused) return Response.json({ type: 4, data: { ...privateMessage(paused), flags: 64 } });
   // 의견 명령은 첫 응답이 입력창이다(DB 없음). 제출(type 5)이 오면 그때 요청자 확인·저장한다.
   if (interaction.type === 2 && interaction.data.name === '의견') return Response.json(feedbackModal('feedback:cmd'));
   if (interaction.type === 2 && interaction.data.name === '재순이에게 전달') {

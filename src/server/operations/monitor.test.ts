@@ -14,7 +14,7 @@ describe('운영 점검 정책', () => {
   it('채팅 미설정은 동기화 장애로 취급하지 않는다', () => expect(findings(input)).toEqual([]));
   it('전체 성공 시각과 부분 완료 상태를 별도로 감지한다', () => {
     const now = Date.parse('2026-10-07T00:00:00Z');
-    expect(findings({ ...input, chatEnabled: true, lastSuccess: '2026-10-05T00:00:00Z', latestJob: { status: 'partial', startedAt: '2026-10-06T00:00:00Z' } }, now).map((f) => f.key)).toEqual(['chat.stale', 'chat.failed']);
+    expect(findings({ ...input, chatEnabled: true, lastSuccess: '2026-10-05T00:00:00Z', latestJob: { status: 'partial', startedAt: '2026-10-06T00:00:00Z' } }, now, true).map((f) => f.key)).toEqual(['chat.stale', 'chat.failed']);
     expect(findings({ ...input, chatEnabled: true, lastSuccess: '2026-10-06T23:00:00Z', latestJob: { status: 'running', startedAt: '2026-10-06T23:00:00Z' } }, now).map((f) => f.key)).toEqual(['chat.interrupted']);
   });
   it('키 오류와 반복 호출 제한·외부 오류를 구분한다', () => {
@@ -45,7 +45,18 @@ it('복구 진행 중에는 실패 경고를 해제하지 않으며 상한과 �
   const now = Date.parse('2026-10-11T03:00:00Z');
   const base = { envProblems: 0, chatEnabled: true, lastSuccess: new Date(now).toISOString(), riot: [], steamErrors: 0 };
   const running = { status: 'running', startedAt: new Date(now).toISOString(), result: { resumedFrom: 'root' } };
-  expect(findings({ ...base, latestJob: running }, now).map(f => f.key)).toContain('chat.failed');
+  expect(findings({ ...base, latestJob: running }, now, true).map(f => f.key)).toContain('chat.failed');
   const failed = { status: 'failed', startedAt: new Date(now - 3_600_000).toISOString(), finishedAt: new Date(now - 60_000).toISOString(), errorCode: 'discord_timeout', result: { recoveryAttempt: 6 } };
-  expect(findings({ ...base, latestJob: failed, recoveryCheck: null }, now).map(f => f.key)).toEqual(['recovery.stale', 'chat.failed', 'chat.recovery']);
+  expect(findings({ ...base, latestJob: failed, recoveryCheck: null }, now, true).map(f => f.key)).toEqual(['recovery.stale', 'chat.failed', 'chat.recovery']);
+});
+
+it('after 31 hours, paused chat skips stale and retry alerts but retains real operations findings', () => {
+  const now = Date.parse('2026-10-11T03:00:00Z');
+  const lastSuccess = new Date(now - 31 * 3_600_000).toISOString();
+  const stale = { ...input, chatEnabled: true, lastSuccess, recoveryCheck: null, externalCheck: null,
+    riot: [{ status: 403, count: 1 }], steamErrors: 3 };
+  expect(findings(stale, now).map(({ key }) => key)).toEqual(['monitor.stale', 'riot.key', 'steam.upstream']);
+  expect(findings({ ...stale, latestJob: { status: 'partial', startedAt: lastSuccess, finishedAt: lastSuccess,
+    result: { recoveryAttempt: 6 } } }, now).map(({ key }) => key))
+    .toEqual(['monitor.stale', 'chat.failed', 'riot.key', 'steam.upstream']);
 });

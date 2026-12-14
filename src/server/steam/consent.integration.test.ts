@@ -1,5 +1,8 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openTestDb, testDbUrl } from '../testing/db';
+
+// Keeps coverage of the enrollment flow when recommendations are enabled.
+vi.mock('../../lib/friend-features', async original => ({ ...await original<typeof import('../../lib/friend-features')>(), GAME_RECOMMENDATIONS_ENABLED: true }));
 
 describe.skipIf(!testDbUrl)('mandatory Steam feature consent', () => {
   let pool: Awaited<ReturnType<typeof openTestDb>>, consent: typeof import('./consent');
