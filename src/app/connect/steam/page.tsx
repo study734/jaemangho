@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED, GAME_RECOMMENDATIONS_PAUSED } from '@/lib/friend-features';
 import { redirect } from 'next/navigation';
 import { getViewer } from '@/server/viewer';
 import { steamSetupStatus } from '@/server/steam/setup';
@@ -12,6 +13,16 @@ export const metadata = { title: '게임추천 준비 · 재망호' };
 // 디스코드 /게임추천 준비 화면(intent/0005): 디스코드 로그인 → Steam 연결 → 이용 동의 → 디스코드로 돌아가기를 한 화면에서.
 // 앱 틀(상단 바) 밖에 두어 로그인 전에도 열리고, 로그인하면 이 화면으로 돌아온다. 로그인·차단 판정은 기존 그대로다.
 export default async function ConnectSteamPage({ searchParams }: { searchParams: Promise<{ 'steam-link'?: string }> }) {
+  if (!GAME_RECOMMENDATIONS_ENABLED) return (
+    <main className="lobby login-lobby connect-lobby">
+      <div className="lobby-main">
+        <section className="lobby-card connect-card">
+          <h1 className="lobby-title login-title">게임추천</h1>
+          <p className="subtitle">{GAME_RECOMMENDATIONS_PAUSED}</p>
+        </section>
+      </div>
+    </main>
+  );
   const [viewer, { 'steam-link': linkResult }] = await Promise.all([getViewer(), searchParams]);
   if (viewer.status === 'blocked') redirect('/login?error=banned');
   const guildId = process.env.DISCORD_GUILD_ID;

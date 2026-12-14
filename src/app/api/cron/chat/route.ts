@@ -4,7 +4,7 @@ import { runChatSync, SyncBusyError, SyncBudgetError } from '@/server/operations
 
 export const maxDuration = 60;
 
-// 하루 한 번 Vercel 크론이 부른다(vercel.json). 로그인 세션이 아니라 CRON_SECRET으로 보호한다.
+// 필요할 때 직접 호출하는 동기화 경로로, CRON_SECRET으로 보호한다.
 // 비밀값이 설정돼 있지 않으면 누구도 호출할 수 없다. 응답에는 개수만 담는다.
 export async function GET(request: Request) {
   const auth = authorizeCron(request.headers.get('authorization'));

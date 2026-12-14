@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED } from '../../../../lib/friend-features';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
 import { eraseSteamActivity, getSteamActivitySettings, requestSteamActivity, SteamNoticeUnavailableError, stopSteamActivity } from '@/server/activity/steam-consent';
@@ -20,6 +21,7 @@ export async function GET() {
   if (user instanceof Response) return user;
   try {
     let settings = await getSteamActivitySettings(user.id);
+    if (!GAME_RECOMMENDATIONS_ENABLED) return activityResponse(settings);
     const newAccounts = settings.accounts.filter(account => !account.requestedAt);
     if (newAccounts.length && await hasSteamConsent(user.id)) {
       for (const account of newAccounts) await requestSteamActivity(user.id, account.steamId, settings.noticeVersion);
@@ -28,9 +30,13 @@ export async function GET() {
     const due = settings.accounts.filter(account => account.requestedAt && !account.stoppedAt && account.noticeVersion === settings.noticeVersion &&
       (!account.lastSuccessAt || Date.now() - new Date(account.lastSuccessAt).getTime() >= 7 * 86_400_000));
     if (settings.storageCountry && due.length) prepareActivity(due.map(account => account.steamId));
-    return Response.json(settings, { headers: { 'Cache-Control': 'no-store' } });
+    return activityResponse(settings);
   }
   catch (error) { return serverError(error, 'api/steam/activity.GET'); }
+}
+
+function activityResponse(settings: Awaited<ReturnType<typeof getSteamActivitySettings>>) {
+  return Response.json(settings, { headers: { 'Cache-Control': 'no-store' } });
 }
 
 export async function POST(request: NextRequest) {

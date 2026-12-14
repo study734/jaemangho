@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED } from '../../lib/friend-features';
 import { db } from '../db';
 import { fit, label, mention, privateMessage, type Message } from './protocol';
 
@@ -53,12 +54,12 @@ export function lobbyMessage(lobby: Lobby): Message {
     `🎮 **같이 할 사람 모집**${lobby.closed ? ' (마감)' : full ? ' (모집 완료)' : ''} · ${mention(lobby.ownerId)}님`,
     [lobby.game && `게임: ${label(lobby.game, 100)}`, lobby.playTime && `시간: ${label(lobby.playTime, 60)}`, `인원: ${count}`].filter(Boolean).join(' · '),
     `참여: ${lobby.memberIds.map(mention).join(', ')}`,
-    ...(lobby.closed ? [] : ['`게임추천`은 참여한 사람들의 Steam 계정으로 함께할 게임을 찾아 누른 사람에게만 보여줘요.']),
+    ...(!GAME_RECOMMENDATIONS_ENABLED || lobby.closed ? [] : ['`게임추천`은 참여한 사람들의 Steam 계정으로 함께할 게임을 찾아 누른 사람에게만 보여줘요.']),
   ].join('\n'));
   if (lobby.closed) return privateMessage(content);
   return privateMessage(content, [{ type: 1, components: [
     button('참여', 3, `lobby:${lobby.id}:join`, full), button('나가기', 2, `lobby:${lobby.id}:leave`),
-    button('🎲 게임추천', 1, `lobby:${lobby.id}:recommend`), button('마감', 4, `lobby:${lobby.id}:close`),
+    ...(GAME_RECOMMENDATIONS_ENABLED ? [button('🎲 게임추천', 1, `lobby:${lobby.id}:recommend`)] : []), button('마감', 4, `lobby:${lobby.id}:close`),
   ] }]);
 }
 

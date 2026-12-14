@@ -52,7 +52,7 @@ export function Profile({ person, unowned, topGames, awards }: {
 
       <section className="panel-hard" style={styles.panel}>
         <h3 className="heading-5" style={styles.panelTitle}>칭호</h3>
-        {awards.length === 0 ? <p style={styles.hint}>아직 받은 칭호가 없습니다. 매주 월요일 시상식에서 나옵니다.</p> : (
+        {awards.length === 0 ? <p style={styles.hint}>아직 받은 칭호가 없습니다.</p> : (
           <ul style={{ ...styles.list, flexDirection: 'row', flexWrap: 'wrap', gap: '8px' }}>
             {awards.map((a) => (
               <li key={a.title} style={styles.award} title={TITLES[a.title].blurb}>

@@ -18,7 +18,7 @@ test('좌측 Steam 진입은 필수 동의 모달을 띄우고 Escape·API 호�
   expect((await context.request.post('/api/steam/consent', { headers: { origin: 'https://other.invalid' }, data: { accepted: true, noticeVersion: 'steam-common-v1' } })).status()).toBe(403);
   await page.keyboard.press('Escape'); await expect(modal).toBeVisible();
   await page.mouse.click(2, 2); await expect(modal).toBeVisible();
-  for (const path of ['/api/steam/members', '/api/steam/games?ids=76561190000000001', '/api/steam/recommendations?ids=76561190000000001,76561190000000002', '/api/steam/deals?ids=76561190000000001,76561190000000002', '/api/steam/taste']) expect(await statusOf(page, path)).toBe(403);
+  for (const path of ['/api/steam/members', '/api/steam/games?ids=76561190000000001', '/api/steam/deals?ids=76561190000000001,76561190000000002', '/api/steam/taste']) expect(await statusOf(page, path)).toBe(403);
   await page.getByRole('link', { name: '동의하지 않고 나가기' }).click();
   await expect(page).toHaveURL(/\/play$/);
   await page.goto('/steam'); await expect(modal).toBeVisible();
@@ -43,7 +43,7 @@ test('좌측 Steam 진입은 필수 동의 모달을 띄우고 Escape·API 호�
   expect(await statusOf(page, '/api/steam/members')).toBe(403);
 });
 
-test('필수 동의 후 확인된 내 계정만 미리 준비하고 중단·삭제한다', async ({ page, context }) => {
+test('필수 동의로 수집을 시작하지 않고 명시적 요청으로만 수집·중단·삭제한다', async ({ page, context }) => {
   const user = await createUser('steam_activity', 'E2E활동');
   await loginAs(context, user, false);
   await db.query(`insert into steam_members(steam_id,persona_name,owner_id) values($1,'E2E활동',$2)`, [STEAM_ID, user.id]);
@@ -54,8 +54,11 @@ test('필수 동의 후 확인된 내 계정만 미리 준비하고 중단·삭�
   await page.goto('/steam');
   expect((await db.query('select count(*)::int as n from steam_collection_requests where steam_id=$1', [STEAM_ID])).rows[0].n).toBe(0);
   await page.getByRole('button', { name: '동의하고 Steam 공통 게임 사용' }).click();
-  await expect.poll(async () => (await db.query('select count(*)::int as n from steam_game_totals where steam_id=$1', [STEAM_ID])).rows[0].n).toBe(1);
   await page.getByText('내 추천 데이터·취향 설정', { exact: true }).click();
+  await expect(page.getByText('수집 요청 전')).toBeVisible();
+  expect((await db.query('select count(*)::int as n from steam_collection_requests where steam_id=$1', [STEAM_ID])).rows[0].n).toBe(0);
+  await page.getByRole('button', { name: '기록 수집 재개' }).click();
+  await expect.poll(async () => (await db.query('select count(*)::int as n from steam_game_totals where steam_id=$1', [STEAM_ID])).rows[0].n).toBe(1);
   await page.getByRole('button', { name: '수집 중단', exact: true }).click();
   await expect(page.getByText('수집 중단됨')).toBeVisible();
   page.once('dialog', dialog => dialog.accept());

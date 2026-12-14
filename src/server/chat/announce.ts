@@ -4,7 +4,7 @@ import { DiscordRequestError } from './bot';
 import { awardChannel } from './award-post';
 import { patchNotesFor, type PatchNote } from '../../lib/patch-notes';
 
-// 재순이 자동 공지(intent/0004). 매일 운영 보조 점검(/api/cron/ops-watchdog) 뒤 시상식 채널에 아직 안 올린 공지를 하나 올린다.
+// 재순이 공지 게시 로직(intent/0004). 호출 시 시상식 채널에 아직 안 올린 공지를 하나 올린다.
 // - 순서: 사용법 안내(GUIDE_VERSION마다 한 번) → 아직 알리지 않은 디스코드 패치노트를 한 메시지로 묶어서.
 // - 처음 켜질 때는 지금까지의 패치노트를 건너뛴다(안내가 현재 기능을 설명한다).
 // - 같은 공지는 한 번만: 'posting'으로 자리를 잡은 실행만 올린다. Discord가 거절(4xx)하면 'failed'로 남겨 다음 날 다시 시도하고,

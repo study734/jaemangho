@@ -43,7 +43,7 @@ describe('/기록', () => {
     vi.mocked(listAwards).mockResolvedValue([]);
     vi.mocked(getHotMoments).mockRejectedValue(new Error('secret-db-detail'));
     const content = (await records()).content;
-    expect(content).toContain('아직 계산된 주간 시상식이 없어요');
+    expect(content).toContain('아직 저장된 주간 시상식이 없어요');
     expect(content).toContain('[A님의 메시지]');
     expect(content).toMatch(/뜨거웠던 순간\n-# [^\n]*\n불러오지 못했어요/);
     expect(reportFailure).toHaveBeenCalledWith('chat.discord.moments', expect.any(Error));

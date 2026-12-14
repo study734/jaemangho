@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED } from '../../lib/friend-features';
 import { pool } from '../pool';
 import { requireUser } from '../viewer';
 import { serverError } from '../http';
@@ -30,6 +31,10 @@ export async function acceptSteamConsent(userId: string, version: string): Promi
     await client.query(`insert into steam_feature_consents(user_id,notice_version,storage_country)
       values($1,$2,$3) on conflict(user_id) do update set notice_version=excluded.notice_version,
       storage_country=excluded.storage_country, accepted_at=now(), revoked_at=null`, [userId, version, STEAM_STORAGE_COUNTRY]);
+    if (!GAME_RECOMMENDATIONS_ENABLED) {
+      await client.query('commit');
+      return [];
+    }
     const accounts = await client.query<{ steam_id: string }>(`select v.steam_id from steam_verified_accounts v
       join steam_members m on m.steam_id=v.steam_id and m.owner_id=v.user_id where v.user_id=$1 for share of v`, [userId]);
     for (const { steam_id: id } of accounts.rows) await client.query(`insert into steam_collection_requests
