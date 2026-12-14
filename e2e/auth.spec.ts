@@ -76,3 +76,21 @@ test.describe('일반 사용자', () => {
     await expect(page).toHaveURL(/\/login$/);
   });
 });
+
+
+test('관리자 세션에서도 인증 API의 역할 변경과 계정 삭제는 사용할 수 없다', async ({ context, baseURL }) => {
+  await loginAs(context, await createUser('auth_routes_admin', 'E2E 인증 관리자', 'admin'));
+  const headers = { origin: new URL(baseURL!).origin };
+  for (const path of ['/admin/set-role', '/admin/remove-user']) {
+    const response = await context.request.post(`/api/auth${path}`, { data: {}, headers });
+    expect(response.status()).toBe(404);
+  }
+  for (const [action, allowed] of [['set-role', false], ['delete', false], ['ban', true], ['update', true]] as const) {
+    const response = await context.request.post('/api/auth/admin/has-permission', {
+      data: { permissions: { user: [action] } }, headers,
+    });
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toMatchObject({ success: allowed });
+  }
+  expect((await context.request.get('/api/admin?resource=users')).status()).toBe(200);
+});
