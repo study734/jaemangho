@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createScratchDb, openTestDb, testDbUrl } from '../testing/db';
 
+vi.mock('../../lib/friend-features', async original => ({ ...await original<typeof import('../../lib/friend-features')>(), AUTOMATIC_CHAT_SYNC_ENABLED: true }));
+
 describe.skipIf(!testDbUrl)('운영 기능 (DB)', () => {
   let pool: Awaited<ReturnType<typeof openTestDb>>;
   let audit: typeof import('./audit');

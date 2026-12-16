@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createScratchDb, openTestDb, testDbUrl } from '../testing/db';
 
+// Exercise usage protection in the opt-in automatic mode.
+vi.mock('../../lib/friend-features', async original => ({
+  ...await original<typeof import('../../lib/friend-features')>(),
+  AUTOMATIC_CHAT_SYNC_ENABLED: true,
+}));
+
 describe.skipIf(!testDbUrl)('실제 DB 사용량 보호', () => {
   let scratch: Awaited<ReturnType<typeof createScratchDb>>;
   let pool: Awaited<ReturnType<typeof openTestDb>>;

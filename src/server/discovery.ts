@@ -8,11 +8,11 @@ import { contextualizeMoments, discoveryPeople, type DiscoveryMoment } from './d
 
 const PLAY: DiscoveryCard = {
   id: 'play:steam', kind: 'play', label: '같이 놀기',
-  title: '오늘 할 게임, 뽑기로 정하자',
-  result: '함께할 멤버를 고르고 공통 게임을 비교한 뒤, 확인된 후보에서 게임을 뽑아보세요.',
-  reason: '친구들이 보유한 게임을 확인한 뒤 고를 수 있는 기존 게임 뽑기예요.',
+  title: '함께할 게임을 찾아보자',
+  result: '함께할 멤버를 고르고 모두가 보유한 게임을 비교해 보세요.',
+  reason: '선택한 친구들이 함께 보유한 게임을 확인할 수 있어요.',
   source: 'Steam 공통 게임 · 활동 기록이 아닌 제안', at: null,
-  href: '/steam', action: '공통 게임 찾고 뽑기',
+  href: '/steam', action: '공통 게임 비교하기',
   people: [], motif: '↗', metric: '같이 할 게임', context: '편집자의 제안 · 보유 여부는 멤버 선택 후 확인',
 };
 

@@ -29,6 +29,12 @@ vi.mock('../steam/deals', () => ({ getDeals: vi.fn() }));
 vi.mock('../steam/games', () => ({ compareGames: vi.fn() }));
 vi.mock('../steam/missions', () => ({ findMissions: vi.fn() }));
 vi.mock('../steam/recommendations', () => ({ recommendGames: vi.fn() }));
+const features = vi.hoisted(() => ({ recommendations: true, awards: true }));
+vi.mock('../../lib/friend-features', async original => ({
+  ...await original<typeof import('../../lib/friend-features')>(),
+  get GAME_RECOMMENDATIONS_ENABLED() { return features.recommendations; },
+  get WEEKLY_AWARDS_ENABLED() { return features.awards; },
+}));
 const keys = generateKeyPairSync('ed25519');
 const publicKey = keys.publicKey.export({ format: 'der', type: 'spki' }).subarray(-32).toString('hex');
 const app = '100000000000000001', guild = '100000000000000002', owner = '100000000000000003', friend = '100000000000000004';
@@ -50,6 +56,7 @@ const result: RecommendationsResult = { games: [{ appId: 730, name: 'Game [safe]
   excluded: [], checked: 1, unverified: 0, totalCommon: 1, totalCandidates: 1, recentUnavailable: [] };
 let fetchFn: ReturnType<typeof vi.fn>;
 beforeEach(() => {
+  features.recommendations = features.awards = true;
   vi.useRealTimers(); vi.restoreAllMocks(); vi.resetAllMocks();
   vi.mocked(commandAccess).mockResolvedValue({ kind: 'ok', userId: 'user_owner' });
   vi.mocked(hasSteamConsent).mockResolvedValue(true);
@@ -812,4 +819,24 @@ describe('게임추천 준비를 디스코드에서 (intent/0005)', () => {
       expect(interactionSchema.safeParse({ ...command(), type: 3, data: { component_type: 2, custom_id: bad } }).success).toBe(false);
     }
   });
+});
+
+it('answers old recommendation and award interactions without deferred work, DB access or external requests', async () => {
+  features.recommendations = features.awards = false;
+  const defer = vi.fn();
+  const button = (custom_id: string) => ({ ...command(), type: 3, data: { component_type: 2, custom_id } });
+  for (const payload of [command(), component(), button('steamconsent:accept'), button(`lobby:${owner}:recommend`),
+    button(`party:${owner}:more:5`), button(`nudge:${friend}`),
+    ...['시상식채널', '시상식게시'].map(name => ({ ...command(), data: { name: '운영', type: 1, options: [{ name, type: 1 }] } }))]) {
+    const response = await receiveInteraction(request(payload), defer, env);
+    expect(await response.json()).toMatchObject({ type: 4, data: { flags: 64, content: expect.stringContaining('중단') } });
+  }
+  expect(defer).not.toHaveBeenCalled();
+  expect(commandAccess).not.toHaveBeenCalled();
+  expect(adminUser).not.toHaveBeenCalled();
+  expect(recordUsage).not.toHaveBeenCalled();
+  expect(fetchFn).not.toHaveBeenCalled();
+  const standing = { ...command(), data: { name: '전적', type: 1 } };
+  expect(await (await receiveInteraction(request(standing), defer, env)).json()).toEqual({ type: 5, data: { flags: 64 } });
+  expect(defer).toHaveBeenCalledTimes(1);
 });

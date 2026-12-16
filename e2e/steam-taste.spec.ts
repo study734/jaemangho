@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED } from '../src/lib/friend-features';
 import { cleanup, createUser, db, expect, loginAs, test } from './fixtures';
 
 const ids = ['76561190000000021', '76561190000000022'];
@@ -6,6 +7,7 @@ test.beforeEach(async () => { await clearMembers(); await cleanup(); });
 test.afterAll(async () => { await clearMembers(); await cleanup(); });
 
 test('개인 취향을 공통 추천 데이터로 저장하고 삭제하면 실제 서버 순위에 반영한다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   const one = await createUser('coop_one', '협동 하나'), two = await createUser('coop_two', '협동 둘');
   await loginAs(context, one); await loginAs(context, two); await loginAs(context, one);
   for (const [i, id] of ids.entries()) {

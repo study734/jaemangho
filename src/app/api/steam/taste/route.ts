@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED, recommendationUnavailable } from '../../../../lib/friend-features';
 import { z } from 'zod';
 import { requireSteamUser } from '@/server/steam/consent';
 import { parseBounded, serverError } from '@/server/http';
@@ -15,6 +16,7 @@ export async function GET() {
   } catch (error) { return serverError(error, 'steam.taste.GET'); }
 }
 export async function PUT(request: Request) {
+  if (!GAME_RECOMMENDATIONS_ENABLED) return recommendationUnavailable();
   const user = await requireSteamUser();
   if (user instanceof Response) return user;
   const input = await parseBounded(request, tasteSchema, 16_384);

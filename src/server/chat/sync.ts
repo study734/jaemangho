@@ -1,3 +1,4 @@
+import { WEEKLY_AWARDS_ENABLED } from '../../lib/friend-features';
 import { reportFailure } from '../diagnostics';
 import { db } from '../db';
 import { syncErrorCode } from '../operations/failures';
@@ -134,17 +135,19 @@ export async function syncChat(o: SyncOptions): Promise<SyncResult> {
     }
   }
 
-  // 개념글 보관함과 지난주 칭호를 갱신한다. 실패해도 동기화 결과는 돌려준다.
+  // 개념글 보관함과 일별 활동 집계를 갱신한다. 실패해도 동기화 결과는 돌려준다.
   const warnings: string[] = [];
   const warningCodes: string[] = [];
   await o.onStage?.('aggregate');
   await recordHighlights(now).catch((e) => { warnings.push('highlights_failed'); warningCodes.push(syncErrorCode(e)); reportFailure('chat.highlights', e); });
   if (!rateLimited && !truncated && channels.length > 0) {
-    // 불완전한 기록으로 기존 주간 결과를 덮어쓰지 않는다.
-    const week = await recordAwards(now).catch((e) => { warnings.push('awards_failed'); warningCodes.push(syncErrorCode(e)); reportFailure('chat.awards', e); });
-    // 관리자가 채널을 정했으면 지난주 시상식을 주마다 한 번 공개로 올린다. 게시 실패는 동기화 결과를 바꾸지 않고
-    // app_failures(chat.award-post)에 남으며, 다음 동기화가 다시 시도한다.
-    if (week) await postWeeklyAwards({ token: o.token, fetchFn, now }).catch((e) => reportFailure('chat.award-post', e));
+    if (WEEKLY_AWARDS_ENABLED) {
+      // 불완전한 기록으로 기존 주간 결과를 덮어쓰지 않는다.
+      const week = await recordAwards(now).catch((e) => { warnings.push('awards_failed'); warningCodes.push(syncErrorCode(e)); reportFailure('chat.awards', e); });
+      // 관리자가 채널을 정했으면 지난주 시상식을 주마다 한 번 공개로 올린다. 게시 실패는 동기화 결과를 바꾸지 않고
+      // app_failures(chat.award-post)에 남으며, 다음 동기화가 다시 시도한다.
+      if (week) await postWeeklyAwards({ token: o.token, fetchFn, now }).catch((e) => reportFailure('chat.award-post', e));
+    }
     await recordDailyActivity(now).catch((e) => { warnings.push('daily_activity_failed'); warningCodes.push(syncErrorCode(e)); reportFailure('chat.daily-activity', e); });
   }
 

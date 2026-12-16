@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED } from '../src/lib/friend-features';
 import { cleanup, createUser, expect, loginAs, test } from './fixtures';
 
 test.beforeEach(cleanup);
@@ -83,6 +84,7 @@ test('Steam 키가 없어 서버가 503을 주면 안내 문구가 보인다', a
 });
 
 test('Steam 추천은 2명 이상 선택하고 기준·근거를 보여주며 조건 변경 시 결과를 지운다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_recommend', 'E2E추천'));
   await page.route('**/api/steam/members', route => route.fulfill({ json: [
     { steamId: '76561190000000001', name: '철수', avatar: null },
@@ -125,6 +127,7 @@ test('Steam 추천은 2명 이상 선택하고 기준·근거를 보여주며 �
 });
 
 test('Steam 추천 API는 잘못된 인원·기준과 미등록 계정을 거부한다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_recommend_validation', 'E2E추천검증'));
   await page.goto('/steam');
   for (const query of [
@@ -141,6 +144,7 @@ test('Steam 추천 API는 잘못된 인원·기준과 미등록 계정을 거부
 });
 
 test('Steam 추천은 비공개 목록과 스토어 장애, 결과 없음 상태를 구분한다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_recommend_empty', 'E2E추천없음'));
   await page.route('**/api/steam/members', route => route.fulfill({ json: [
     { steamId: '76561190000000001', name: '철수', avatar: null },
@@ -166,6 +170,7 @@ test('Steam 추천은 비공개 목록과 스토어 장애, 결과 없음 상태
 });
 
 test('Steam 추천은 PC·전환점·모바일에서 긴 이름과 이미지 실패를 표시한다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_recommend_layout', 'E2E추천화면'));
   await page.route('**/api/steam/members', route => route.fulfill({ json: [
     { steamId: '76561190000000001', name: '아주긴이름을가진크루멤버철수', avatar: null },
@@ -194,6 +199,7 @@ test('Steam 추천은 PC·전환점·모바일에서 긴 이름과 이미지 실
 });
 
 test('추천 범위를 바꾸면 일부 보유·전원 미보유 후보와 안내가 바뀐다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_scope', 'E2E추천범위'));
   const ids = ['76561190000000001', '76561190000000002'];
   await page.route('**/api/steam/members', route => route.fulfill({ json: [
@@ -241,6 +247,7 @@ test('추천 범위를 바꾸면 일부 보유·전원 미보유 후보와 안�
 });
 
 test('최근 크루픽·뽑기·도전 과제를 연결하고 조건 변경 시 지운다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_fun', 'E2E크루픽'));
   const ids = ['76561190000000001', '76561190000000002'];
   await page.route('**/api/steam/members', route => route.fulfill({ json: ids.map((steamId, i) => ({ steamId, name: i ? '영희' : '철수', avatar: null })) }));
@@ -301,6 +308,7 @@ test('최근 크루픽·뽑기·도전 과제를 연결하고 조건 변경 시 
 });
 
 test('도전 API는 잘못된 쿼리와 미등록 멤버를 거부한다', async ({ page, context }) => {
+  test.skip(!GAME_RECOMMENDATIONS_ENABLED, '게임추천 재개 시 확인하는 흐름');
   await loginAs(context, await createUser('steam_mission_validation', 'E2E도전검증'));
   await page.goto('/steam');
   for (const query of ['ids=76561190000000001&appId=620', 'ids=76561190000000001,76561190000000002&appId=0', 'ids=invalid,76561190000000002&appId=620', 'ids=76561190000000991,76561190000000992&appId=620']) {

@@ -5,6 +5,9 @@ import { GET as callback } from './route';
 import { beginSteamLink, finishSteamLink } from '@/server/activity/steam-openid';
 import { requireUser } from '@/server/viewer';
 
+// Preserve coverage of the enabled flow for a future reactivation.
+vi.mock('../../../../../lib/friend-features', async original => ({ ...await original<typeof import('../../../../../lib/friend-features')>(), GAME_RECOMMENDATIONS_ENABLED: true }));
+
 vi.mock('@/server/viewer', () => ({ requireUser: vi.fn() }));
 vi.mock('@/server/http', () => ({ serverError: vi.fn() }));
 vi.mock('@/server/activity/steam-openid', () => ({ beginSteamLink: vi.fn(), finishSteamLink: vi.fn(), SteamAccountAlreadyLinkedError: class extends Error {} }));

@@ -214,3 +214,13 @@ it.each([['stale', 'backup_stale'], ['restore-stale', 'restore_stale']])('조회
   expect(f.messages()).toHaveLength(1);
   expect(f.messages()[0]).toContain(status);
 });
+
+it('채팅 복구가 필요 없는 응답에서도 운영 점검을 계속한다', async () => {
+  const fixture = requests();
+  const fetchFn = (url, init) => new URL(url).pathname === '/api/cron/recovery'
+    ? Promise.resolve(Response.json({ recovery: 'not_needed' })) : fixture.fetchFn(url, init);
+  const result = await tick({ secret: 'test-secret', webhook, fetchFn, now: 1 });
+  expect(result).toMatchObject({ status: 'healthy', recovery: 'not_needed', notificationFailed: false });
+  expect(fixture.calls.at(-1).url.pathname).toBe('/api/cron/ops');
+  expect(fixture.calls.some(({ url }) => url.hostname === 'discord.com')).toBe(false);
+});

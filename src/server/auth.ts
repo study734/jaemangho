@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { nextCookies } from 'better-auth/next-js';
 import { admin } from 'better-auth/plugins';
+import { adminAc, defaultAc, userAc } from 'better-auth/plugins/admin/access';
 import type { DiscordProfile } from 'better-auth/social-providers';
 import { after } from 'next/server';
 import { fetchGuildMember } from './discord';
@@ -86,7 +87,20 @@ export const auth = betterAuth({
     },
   },
 
-  plugins: [admin(), nextCookies()],
+  disabledPaths: ['/admin/set-role', '/admin/remove-user'],
+  plugins: [
+    admin({
+      roles: {
+        admin: defaultAc.newRole({
+          ...adminAc.statements,
+          // The plugin also checks set-role when creating or updating a user with a role.
+          user: adminAc.statements.user.filter(action => action !== 'set-role' && action !== 'delete'),
+        }),
+        user: userAc,
+      },
+    }),
+    nextCookies(),
+  ],
 
   databaseHooks: {
     session: {

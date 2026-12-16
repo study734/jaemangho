@@ -26,7 +26,7 @@ async function section(operation: string, load: () => Promise<string>) {
 
 const awardsSection = async () => {
   const awards = await listAwards(1);
-  if (!awards.length) return '아직 계산된 주간 시상식이 없어요. 한 주(월~일)가 끝나면 다음 날 새벽에 정해져요.';
+  if (!awards.length) return '아직 저장된 주간 시상식이 없어요.';
   return [`**${weekRange(awards[0].week)}**`, ...awardLines(awards)].join('\n');
 };
 

@@ -1,3 +1,4 @@
+import { AUTOMATIC_CHAT_SYNC_ENABLED } from '../../lib/friend-features';
 import { reportFailure } from '../diagnostics';
 import { randomUUID } from 'node:crypto';
 import { pool } from '../pool';
@@ -87,7 +88,7 @@ export async function runChatSync(source: 'scheduled' | 'manual', options?: Sync
 
 // 점검과 다른 요청에서 한 배치만 실행한다. 최신 실행의 ID를 락 안에서 다시 검사한다.
 export async function resumePendingChat() {
-  if (!chatConfigured()) return 'not_needed';
+  if (!AUTOMATIC_CHAT_SYNC_ENABLED || !chatConfigured()) return 'not_needed';
   const sql = await db();
   await sql`update ops_jobs set status = 'failed', error_code = 'interrupted', finished_at = started_at + interval '5 minutes'
     where job = 'chat' and status = 'running' and started_at < now() - interval '5 minutes'`;
@@ -107,6 +108,8 @@ export async function resumePendingChat() {
 
 // 복구 실행기 자체의 성공 시각도 남긴다. 점검 성공이 복구 실행 누락을 가리지 않는다.
 export async function runChatRecovery() {
+  // Keep the existing Worker and Actions response contract without waking the database.
+  if (!AUTOMATIC_CHAT_SYNC_ENABLED) return 'not_needed';
   const sql = await db();
   const id = randomUUID();
   await sql`update ops_jobs set status = 'failed', error_code = 'interrupted', finished_at = now()

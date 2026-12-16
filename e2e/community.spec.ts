@@ -42,5 +42,5 @@ test('개념글 보관함과 시상식이 보이고, 칭호는 프로필에 모�
 test('개념글과 시상식이 비어 있으면 안내 문구가 보인다', async ({ page, context }) => {
   await loginAs(context, await createUser('community_empty', 'E2E빈'));
   await page.goto('/community/awards');
-  await expect(page.getByText('아직 시상식이 없습니다')).toBeVisible();
+  await expect(page.getByText('아직 저장된 시상식이 없습니다')).toBeVisible();
 });
