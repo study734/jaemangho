@@ -1,3 +1,4 @@
+import vercel from '../vercel.json';
 import { describe, expect, it, vi } from 'vitest';
 import { changedCommands, registerCommand } from './register-discord-command.mjs';
 import commands from '../src/server/discord-interactions/commands.json';
@@ -130,4 +131,8 @@ describe('Discord per-route rate limit (429) during registration', () => {
     await registerCommand({ args: ['--deploy'], env: { ...env, VERCEL_ENV: 'production' }, fetchFn: burst({ retry_after: 30 }), log: vi.fn(), warn, sleep });
     expect(warn.mock.calls[0][0]).toContain('Deployment continues');
   });
+});
+
+it('운영 빌드는 마이그레이션과 빌드만 실행한다', () => {
+  expect(vercel.buildCommand).toBe('node scripts/migrate.mjs && next build');
 });

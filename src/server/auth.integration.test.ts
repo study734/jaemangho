@@ -70,6 +70,33 @@ describe.skipIf(!testDbUrl)('디스코드 로그인 흐름 (getUserInfo -> 세�
     expect(await response.text()).toBe('Not Found');
   });
 
+  it('봇 토큰 없이 본인 OAuth로 지정 역할을 확인한다', async () => {
+    vi.stubEnv('DISCORD_BOT_TOKEN', '');
+    const provider = m.auth.options.socialProviders!.discord!;
+    expect(provider.scope).toContain('guilds.members.read');
+    const { setMemberRole } = await import('./member-role');
+    const role = '100000000000000500';
+    const lookup = vi.fn(async () => Response.json({ roles: [role] }));
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      if (url.endsWith('/guilds/G/member')) {
+        expect(init.headers).toMatchObject({ Authorization: 'Bearer token' });
+        return lookup();
+      }
+      if (url.endsWith('/users/@me')) return Response.json({ id: '777', username: 'tester' });
+      return Response.json(url.endsWith('/connections') ? [] : [{ id: 'G', permissions: '0', owner: false }]);
+    });
+    await setMemberRole(role, 'admin');
+    try {
+      expect(await provider.getUserInfo!({ accessToken: 'token' } as never)).toBeTruthy();
+      expect(lookup).toHaveBeenCalledOnce();
+      lookup.mockResolvedValueOnce(Response.json({ roles: [] }));
+      expect(await provider.getUserInfo!({ accessToken: 'token' } as never)).toBeNull();
+    } finally {
+      await setMemberRole(null, 'admin');
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('서버 멤버가 아니면 로그인을 거부한다', async () => {
     discord({ member: false });
     expect(await login(null)).toBeNull();

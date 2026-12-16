@@ -35,7 +35,6 @@ export async function adminTask(task: AdminTask, actor: Actor, target?: string):
       return privateMessage([
         `이제 <@&${roleId}> 역할이 있는 멤버만 재순이와 사이트를 쓸 수 있어요. 서버 관리자는 역할이 없어도 쓸 수 있어요.`,
         '사이트는 다음 로그인부터 적용돼요. 이미 로그인한 사람은 세션이 끝날 때(최대 7일)까지 유지되니, 바로 끊으려면 관리자 화면에서 차단해 주세요.',
-        ...(process.env.DISCORD_BOT_TOKEN ? [] : ['⚠️ 봇 토큰(DISCORD_BOT_TOKEN)이 없어 사이트 로그인에서 역할을 확인할 수 없어요. 그동안 서버 관리자만 로그인할 수 있어요.']),
       ].join('\n'));
     }
     case '시상식채널': {
