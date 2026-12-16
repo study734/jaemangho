@@ -93,13 +93,13 @@ describe('/개선의 막힌 시도 (2번)', () => {
 });
 
 describe('/운영 사용역할 (intent/0004 R9)', () => {
-  it('작업 이력을 남기며 역할을 정하고 끄고, 웹은 다음 로그인부터라는 것과 봇 토큰이 없을 때를 알린다', async () => {
+  it('작업 이력을 남기며 역할을 정하고 끄고, 웹은 다음 로그인부터임을 알린다', async () => {
     vi.stubEnv('DISCORD_BOT_TOKEN', 'bot');
     const set = (await adminTask('사용역할', actor, '100000000000000500')).content;
     expect(set).toContain('<@&100000000000000500>'); expect(set).toContain('다음 로그인부터'); expect(set).not.toContain('봇 토큰');
     expect((await adminTask('사용역할', actor)).content).toContain('껐어요');
     vi.stubEnv('DISCORD_BOT_TOKEN', '');
-    expect((await adminTask('사용역할', actor, '100000000000000500')).content).toContain('봇 토큰');
+    expect((await adminTask('사용역할', actor, '100000000000000500')).content).not.toContain('봇 토큰');
     vi.unstubAllEnvs();
     expect(vi.mocked(setMemberRole).mock.calls).toEqual([['100000000000000500', 'u1'], [null, 'u1'], ['100000000000000500', 'u1']]);
     expect(vi.mocked(audited).mock.calls.map(call => call[1])).toEqual(['access.role.set', 'access.role.clear', 'access.role.set']);

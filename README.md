@@ -127,15 +127,25 @@ src/
 - [trace.moe](https://soruly.github.io/trace.moe-api/) 공개 API를 키 없이 URL로 조회합니다(새 환경변수 없음). 눌린 메시지의 첫 이미지·영상 첨부 URL만 보내며 Discord CDN 호스트가 아니면 요청 자체를 거부합니다. 임베드·링크 미리보기는 조회하지 않습니다.
 - 게스트 한도는 IP당 `quota` 100, 동시 1건으로 실측했습니다(2026-10-17, 로컬 IP). 한도·동시 초과(402/429)는 안내만 하고 재시도하지 않습니다. 약관의 상업 조건은 공식 문서에 없어 친구들끼리 쓰는 비상업 용도로만 사용합니다. 근거와 미확인 항목은 [docs/meme-source-lookup-research.md](docs/meme-source-lookup-research.md).
 - 한국어 제목은 제공되지 않아 일본어 원제(로마자)로 표시합니다. 일러스트 출처(SauceNao 등)는 약관을 확인하지 못해 포함하지 않았습니다.
-- 명령 정의(`commands.json`)는 운영 배포 때 자동으로 등록·갱신됩니다(아래 [디스코드 명령](#디스코드-명령)의 활성화 절차 4번).
+- 명령 정의(`commands.json`)는 필요할 때만 수동 등록합니다(아래 [디스코드 명령](#디스코드-명령)의 활성화 절차 4번).
 
 ## 디스코드 명령
+
+### 재순이 서버 설치 해제 순서
+
+1. 전환 버전 배포를 확인합니다. 기존 세션과 별개로 새 브라우저 세션에서 Discord 동의, 관리자 로그인, 사용 역할이 지정된 경우 역할 보유자의 성공과 미보유 일반 멤버의 거부를 확인합니다. 실패하면 설치 해제를 보류합니다.
+2. 기존 역할 제한은 DB에 남습니다. 봇 제거 후에는 `/운영 사용역할`을 쓸 수 없으므로 현재 설정을 먼저 확인합니다. 서버 멤버 자격과 관리자 판정은 계속 Discord에 의존합니다.
+3. 운영 변경 승인 후 Discord 서버의 연동에서 재순이 앱 설치를 해제합니다. **Developer Portal의 앱 자체와 OAuth 리디렉션, DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, DISCORD_GUILD_ID는 유지합니다.** 자동 등록 중단만으로 기존 명령이 사라지지 않습니다.
+4. 별도 승인 후 운영에서 `DISCORD_BOT_TOKEN`과 `DISCORD_PUBLIC_KEY`를 비우고 재배포하면 수동 채팅 수집과 명령 수신도 중단됩니다. 이전 기록과 독립 운영 웹훅은 유지합니다. 새 로그인과 운영 감시를 다시 확인합니다.
+5. 복구하려면 서버에 앱을 다시 설치하고 봇 설정과 명령을 아래 절차로 복원합니다. 이전 코드로 롤백할 경우 역할 조회에도 봇이 필요합니다.
+
+### 서버 설치 시 제공 기능
 
 웹 기능 중 디스코드 메시지로 옮길 수 있는 것은 슬래시 명령으로 제공합니다. 모든 답은 본인에게만 보이며(ephemeral) 계산은 웹과 같은 `src/server` 서비스를 씁니다. 로그인, Steam 연결·동의·취향 설정, 소환사·Steam 멤버 관리, 관리자 화면처럼 디스코드에 맞지 않는 흐름은 사이트 링크로 안내합니다.
 
 **누가 쓸 수 있나**(`access.ts`의 `commandAccess`, [intent/0004](intent/0004-discord-first-access-and-announcements/intent.md)): 이 서버의 멤버인지는 Discord 서명과 서버 ID로 확인합니다. 사이트 계정이 없어도 `/의견`·`재순이에게 전달`·`/모집`(버튼 포함)·`/기록`·`/멤버`·`/전적`·`/패치노트`·`출처 찾기`를 바로 씁니다. 중단된 게임추천과 시상식 관리 명령은 조회나 후속 작업 없이 중단 안내를 반환합니다. 관리자 명령은 아래 관리자 조건을 따릅니다. 사이트에서 차단된 계정은 활성 명령과 버튼을 이용하거나 의견을 제출할 수 없습니다. 사이트 계정이 없는 사람은 사이트에서 차단할 수 없으므로 아래 사용 역할이나 디스코드 서버의 추방·차단으로 관리합니다.
 
-**사용 역할**(`src/server/member-role.ts`, `migrations/0032_discord_member_role.sql`): 관리자가 `/운영 사용역할 역할:@역할`로 정하면 그 역할이 있는 멤버만 재순이와 **웹 사이트**를 씁니다(비워서 실행하면 해제, 정하기 전에는 서버 멤버 모두 허용). 서버 소유자·Administrator 권한자는 역할이 없어도 통과합니다. 디스코드 명령은 Discord가 서명해 보낸 `member.roles`로 확인하고, 웹은 로그인할 때 기존 `DISCORD_BOT_TOKEN`으로 `GET /guilds/{서버}/members/{사용자}`를 조회해 확인합니다(OAuth 범위는 그대로). 역할 조회가 실패하면 로그인을 거부하고 상태 코드만 남깁니다. 웹은 로그인할 때만 확인하므로 역할을 뺀 사람의 기존 세션은 만료(최대 7일)까지 남습니다. 바로 끊으려면 관리자 화면에서 차단합니다. 설정·해제는 `ops_audit`에 `access.role.set`/`access.role.clear`로 남습니다.
+**사용 역할**(`src/server/member-role.ts`, `migrations/0032_discord_member_role.sql`): 관리자가 `/운영 사용역할 역할:@역할`로 정하면 그 역할이 있는 멤버만 재순이와 **웹 사이트**를 씁니다(비워서 실행하면 해제, 정하기 전에는 서버 멤버 모두 허용). 서버 소유자·Administrator 권한자는 역할이 없어도 통과합니다. 디스코드 명령은 Discord가 서명해 보낸 `member.roles`로 확인하고, 웹은 로그인할 때 사용자 OAuth 토큰으로 `GET /users/@me/guilds/{서버}/member`를 조회합니다. 새 로그인에서 `guilds.members.read` 동의가 필요합니다. 역할 조회가 실패하면 로그인을 거부하고 상태 코드만 남깁니다. 웹은 로그인할 때만 확인하므로 역할을 뺀 사람의 기존 세션은 만료(최대 7일)까지 남습니다. 바로 끊으려면 관리자 화면에서 차단합니다. 설정·해제는 `ops_audit`에 `access.role.set`/`access.role.clear`로 남습니다.
 
 | 명령 | 웹 기능 | 구현 |
 |---|---|---|
@@ -183,17 +193,12 @@ src/
 - `POST /api/discord/interactions`는 선택 환경변수 **`DISCORD_PUBLIC_KEY`**(Discord Developer Portal → General Information → Public Key, 64자리 16진수)로 원문 바이트의 Ed25519 서명을 검증합니다. 서명 없음·위조·5분을 벗어난 타임스탬프는 401, 공개키 미설정은 503입니다. 서명된 PING에 PONG을 반환합니다. 이 키는 봇 토큰이나 Client Secret과 다릅니다.
 - DB·Steam 조회 전에 비공개 지연 응답을 반환하고 Next.js `after`에서 결과를 전달합니다. 처리 예산은 45초, 라우트 최대 실행 시간은 60초입니다. 제한 초과 시 재시도 안내를 보내고 늦게 끝난 결과로 덮어쓰지 않습니다. 기존 공유 Steam 요청은 취소하지 않으며 별도 작업 큐·영구 재전송은 없습니다. Discord 답변 수정은 네트워크·5xx·1초 이내 429 대기와 404의 Unknown Message(10008)·Unknown Webhook(10015)에 한해 최대 3회 시도합니다. 최초 지연 응답이 Discord에 반영되기 전 후속 수정이 도착할 가능성에 대비해 해당 404는 250ms·500ms 후 재시도하며, 지속되는 무효 토큰은 같은 예산 안에서 실패합니다. 실패 로그에는 숫자 오류 코드·HTTP 상태만 남깁니다. 토큰·본문은 기록하지 않습니다.
 
-운영 활성화는 배포·환경변수·Discord 앱 설정 변경에 대한 기존 사전 확인을 거친 뒤 진행합니다. 명령은 운영 배포 때 자동으로 등록되지만(4번), 아래 1~3번의 앱 설정이 없으면 디스코드가 요청을 보내지 않으므로 앱이 활성화되지는 않습니다.
+운영 활성화는 배포·환경변수·Discord 앱 설정 변경에 대한 기존 사전 확인을 거친 뒤 진행합니다.
 
 1. 기존 Discord 로그인·수집과 **같은 앱**의 공개키를 `DISCORD_PUBLIC_KEY`에 설정하고 재배포합니다.
 2. 해당 앱의 **Interactions Endpoint URL**을 `https://<도메인>/api/discord/interactions`로 설정합니다. 이 방식은 Gateway로 interactions를 받는 방식과 양립하지 않으므로, 기존 앱에서 다른 명령을 처리 중인지 먼저 확인합니다. REST 채팅 수집에는 영향을 주지 않습니다.
 3. 앱의 서버 설치에 `applications.commands` scope가 포함돼 있는지 확인합니다. `DISCORD_CLIENT_ID`, `DISCORD_GUILD_ID`, `DISCORD_BOT_TOKEN`은 같은 앱·서버의 기존 설정을 사용합니다. 상시 실행 봇이나 Message Content Intent는 필요하지 않습니다.
-4. **명령 등록은 배포가 자동으로 합니다.** `vercel.json`의 `buildCommand`가 운영 빌드 성공 뒤 `node scripts/register-discord-command.mjs --deploy`를 실행해, Vercel 운영 환경의 기존 `DISCORD_CLIENT_ID`·`DISCORD_GUILD_ID`·`DISCORD_BOT_TOKEN`으로 `commands.json`의 명령을 지정 서버에 등록·갱신합니다. 토큰을 따로 입력하는 단계는 없습니다. `commands.json`을 바꾼 PR을 머지하면 그 운영 배포에서 반영됩니다.
-   - 서버에 등록된 명령을 GET 한 번으로 읽어 **바뀐 명령만** 이름 기준으로 POST합니다. 바뀐 게 없으면 POST하지 않으므로 배포가 잦아도 Discord의 명령 생성 한도를 쓰지 않습니다. 정의에 없는 명령은 지우지 않습니다(bulk PUT 미사용).
-   - `VERCEL_ENV=production`에서만 실행합니다. 미리보기·로컬 빌드는 건너뜁니다(`[discord] Skipping …` 로그).
-   - 실패해도 배포를 막지 않습니다. 설정 누락·HTTP 상태·네트워크 오류는 빌드 로그에 `[discord] … Deployment continues`로 상태 코드만 남고(그 전에 등록된 명령은 `Registered before failing`으로 표시), 나머지 명령은 이전 정의로 유지되며 다음 배포가 이어 받습니다. 401/403은 봇 토큰·앱 설치(`applications.commands`)를 확인합니다. 여러 명령을 연달아 등록할 때의 짧은 요청 제한(429, #124 첫 배포에서 발생)은 응답의 `retry_after`·`Retry-After`가 5초 이내면 그만큼 기다려 요청당 최대 3번 다시 보내고, 그보다 긴 대기는 기다리지 않고 실패로 남깁니다.
-   - 등록은 빌드 끝에서, 새 버전이 서비스되기 직전에 일어납니다. 새로 추가한 명령은 배포가 전환되기까지 짧은 동안 이전 버전이 400으로 거부할 수 있습니다.
-   - 수동 실행도 같은 방식입니다: 미리보기 `npm run discord:register -- --dry-run`, 직접 등록 `npm run discord:register -- --apply`(로컬 `.env.local`에 같은 세 값 필요). 비교·실패 동작은 `scripts/register-discord-command.test.ts`로 재현합니다.
+4. 명령은 배포 시 등록하지 않습니다. 미리보기는 `npm run discord:register -- --dry-run`, 등록은 `npm run discord:register -- --apply`로 실행합니다. 바뀐 명령만 등록하며 기존 명령을 삭제하지 않습니다.
 5. 디스코드에서 세 범위·기준, 결과 버튼, Steam 동의 없음, 계정 연결 없음, 비공개 목록, `/기록`·`/멤버`·`/전적`의 실제 답변 표시, `/모집`의 공개 게시와 동시 참여·마감, `/운영 시상식게시`의 채널 게시, 관리자 명령이 Administrator가 아닌 멤버에게서 거부되는지를 확인합니다. 마이그레이션은 같은 빌드의 시작에서, 명령 등록은 빌드 성공 뒤에 실행되므로 순서는 자동으로 지켜집니다. 운영에서 활성화하기 전까지 실제 Discord UI·콜드 스타트 응답 시간은 로컬 검증으로 대체할 수 없습니다.
 
 구현은 `src/server/discord-interactions/`, 등록 정의는 같은 디렉터리의 `commands.json`(명령 배열)에 있습니다. 테스트: `npm test -- src/server/discord-interactions src/server/lol/stats.test.ts scripts/register-discord-command.test.ts`, 격리 DB의 계정 연결·파티 저장 검증(`access.integration.test.ts`, `party.integration.test.ts`)은 `TEST_DATABASE_URL`이 필요합니다. 등록 정의의 모든 명령·옵션이 서명 요청 스키마를 통과하는지도 `handler.test.ts`가 확인합니다. 서명된 실제 HTTP 요청은 `e2e/discord.spec.ts`로 확인하며, Discord 웹훅·Steam 응답은 단위 테스트의 fixture를 사용합니다. Node가 PATH에 없으면 위 명령 앞부분을 `rtk proxy bash scripts/agent-npm.sh`로 바꿉니다.

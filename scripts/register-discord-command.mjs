@@ -79,8 +79,7 @@ async function apply(commands, { env, fetchFn, log, sleep }) {
     : `All ${commands.length} commands are already up to date in the configured server.`);
 }
 
-// --deploy: Vercel 운영 빌드(vercel.json buildCommand)에서 실행한다. 운영 배포에만 등록하고,
-// 실패해도 배포를 막지 않는다(앱은 정상이고 명령만 이전 상태로 남는다). 원인은 상태 코드로만 남긴다.
+// --deploy는 기존 배포 스크립트 호환용이다. 현재 운영 빌드는 명령을 등록하지 않는다.
 export async function registerCommand({ args = [], env = process.env, fetchFn = fetch, log = console.log, warn = console.warn, sleep = wait } = {}) {
   if (args.length > 1 || args.some(arg => !MODES.includes(arg))) throw new Error('Use --dry-run, --apply or --deploy, without additional arguments.');
   if (args.includes('--help')) { log('npm run discord:register -- --dry-run | --apply   (Vercel production build: --deploy)'); return; }

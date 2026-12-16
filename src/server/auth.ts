@@ -48,7 +48,7 @@ export const auth = betterAuth({
       // 기본 스코프(identify+email)는 쓰지 않는다: 이메일이 없는 계정이 있고, 서버 멤버 확인에는 guilds가 필요하다.
       disableDefaultScope: true,
       // connections: 디스코드에 연결해 둔 앱을 훑어 우리 주제(Steam, 롤 등)의 계정을 멤버에 자동으로 묶는다(discord-connections.ts)
-      scope: ['identify', 'guilds', 'connections'],
+      scope: ['identify', 'guilds', 'guilds.members.read', 'connections'],
 
       // 크루 디스코드 서버 멤버만 통과시킨다. null을 돌려주면 로그인이 거부된다(unable_to_get_user_info).
       getUserInfo: async (token) => {
@@ -67,7 +67,7 @@ export const auth = betterAuth({
         );
         if (ban.rows[0]?.banned) return null;
         // 관리자가 사용 역할을 정했으면 그 역할이 있는 멤버만(서버 관리자는 통과). 역할 조회 실패도 거부한다(member-role.ts).
-        if (!(await webLoginAllowed(member.id, member.isAdmin, { guildId: process.env.DISCORD_GUILD_ID ?? '', token: process.env.DISCORD_BOT_TOKEN }))) return null;
+        if (!(await webLoginAllowed(member.isAdmin, { guildId: process.env.DISCORD_GUILD_ID ?? '', accessToken: token.accessToken }))) return null;
 
         for (const [key, value] of pending) if (Date.now() - value.at > PENDING_TTL_MS) pending.delete(key);
         pending.set(member.id, { role: member.isAdmin ? 'admin' : 'user', username: member.username, connections, at: Date.now() });
