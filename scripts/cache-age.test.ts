@@ -32,12 +32,26 @@ describe('home cache age fixture', () => {
     }
   });
 
+  it.each([55, 65])('updates the embedded Next.js 16.5 timestamp at %s seconds', async seconds => {
+    const { directory, content } = await fixture();
+    const file = path.join(directory, '5');
+    const entry = JSON.parse(content);
+    await writeFile(file, JSON.stringify({ ...entry, lastModified: 1 }));
+    const before = Date.now();
+    await setHomeCacheAge(seconds, directory);
+    const { lastModified, ...data } = JSON.parse(await readFile(file, 'utf8'));
+    expect(data).toEqual(entry);
+    expect(lastModified + seconds * 1000).toBeGreaterThanOrEqual(before);
+    expect(lastModified + seconds * 1000).toBeLessThanOrEqual(Date.now());
+  });
+
   it.each([0, 5, 7])('rejects missing or unexpected entries (%s)', async (count) => {
     const { directory } = await fixture(count);
     await expect(setHomeCacheAge(65, directory)).rejects.toThrow('six home cache entries');
   });
 
   it.each([
+    { kind: 'FETCH', revalidate: 60, lastModified: 'invalid' },
     { kind: 'FETCH', revalidate: 30 },
     { kind: 'FETCH', revalidate: 120 },
     { kind: 'FETCH', revalidate: false },
