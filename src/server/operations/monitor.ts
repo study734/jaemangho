@@ -1,3 +1,4 @@
+import { AUTOMATIC_CHAT_SYNC_ENABLED } from '../../lib/friend-features';
 import { purgeOldFeedback } from '../discord-interactions/feedback';
 import { purgeUsage } from '../discord-interactions/usage';
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -25,7 +26,7 @@ export interface MonitorInput {
   usage?: UsageBudget;
 }
 
-export function findings(input: MonitorInput, now = Date.now()): Finding[] {
+export function findings(input: MonitorInput, now = Date.now(), automaticChatSync = AUTOMATIC_CHAT_SYNC_ENABLED): Finding[] {
   const result: Finding[] = [];
   if (input.usage) {
     if (input.usage.errorCode || input.usage.stale) result.push({ key: 'usage.unknown', title: 'Neon 사용량을 확인할 수 없습니다. 사용량 점검 실행과 NEON_API_KEY를 확인하세요.', severity: 'warning' });
@@ -37,15 +38,15 @@ export function findings(input: MonitorInput, now = Date.now()): Finding[] {
     result.push({ key: 'monitor.stale', title: '외부 운영 점검의 성공 기록이 없거나 2시간 이상 지났습니다. GitHub Actions 실행을 확인하세요.', severity: 'warning' });
   if (input.envProblems) result.push({ key: 'configuration', title: '환경변수 설정을 확인하세요.', severity: 'warning' });
   if (input.chatEnabled) {
-    if (input.recoveryCheck !== undefined && (!input.recoveryCheck || now - new Date(input.recoveryCheck).getTime() > 2 * 3_600_000))
+    if (automaticChatSync && input.recoveryCheck !== undefined && (!input.recoveryCheck || now - new Date(input.recoveryCheck).getTime() > 2 * 3_600_000))
       result.push({ key: 'recovery.stale', title: '자동 복구 실행 기록이 없거나 2시간 이상 지났습니다. GitHub Actions의 recovery 작업을 확인하세요.', severity: 'warning' });
-    if (!input.lastSuccess || now - new Date(input.lastSuccess).getTime() > 30 * 3_600_000)
+    if (automaticChatSync && (!input.lastSuccess || now - new Date(input.lastSuccess).getTime() > 30 * 3_600_000))
       result.push({ key: 'chat.stale', title: '채팅 동기화 성공 기록이 없거나 30시간 이상 지났습니다.', severity: 'warning' });
     if (input.latestJob?.status === 'failed' || input.latestJob?.status === 'partial')
       result.push({ key: 'chat.failed', title: `채팅 동기화 ${input.latestJob.status === 'partial' ? '부분 완료' : '실패'}: ${chatDiagnosis({ status: input.latestJob.status, result: input.latestJob.result ?? null, errorCode: input.latestJob.errorCode ?? null }).reason}`, severity: 'warning' });
-    if (input.latestJob?.status === 'running' && input.latestJob.result?.resumedFrom)
+    if (automaticChatSync && input.latestJob?.status === 'running' && input.latestJob.result?.resumedFrom)
       result.push({ key: 'chat.failed', title: '채팅 자동 복구 실행 중입니다. 전체 성공 후 경고가 해제됩니다.', severity: 'warning' });
-    if (input.latestJob?.finishedAt) {
+    if (automaticChatSync && input.latestJob?.finishedAt) {
       const plan = chatRecoveryPlan({ ...input.latestJob, id: input.latestJob.id ?? '', finishedAt: input.latestJob.finishedAt, result: input.latestJob.result ?? null }, now);
       if (plan.state === 'exhausted') result.push({ key: 'chat.recovery', title: '채팅 자동 복구가 6회 또는 48시간 상한에 도달했습니다. 원인을 해결한 뒤 수동 재실행하세요.', severity: 'warning' });
     }
@@ -125,12 +126,19 @@ export async function checkOperations(source: 'manual' | 'external' | 'watchdog'
         on conflict (key) do update set active = true, title = excluded.title, severity = excluded.severity,
           first_seen = case when ops_alerts.active then ops_alerts.first_seen else now() end, last_seen = now(), resolved_at = null`;
     }
+    const pausedAlerts = AUTOMATIC_CHAT_SYNC_ENABLED ? [] : ['chat.stale', 'recovery.stale', 'chat.recovery'];
+    if (pausedAlerts.length) {
+      // Close previously open schedule alerts without retrying them or sending a recovery message.
+      await sql`update ops_alerts set active = false, resolved_at = now()
+        where active and key = any(${pausedAlerts}::text[])`;
+    }
     // 오류 구간이 전진해도 전달 실패한 장애 알림은 성공할 때까지 유지한다.
     await sql`update ops_alerts set active = false, resolved_at = now() where active and notification_error is null
       and not (key = any(${current.map((f) => f.key)}::text[]))`;
     // 전송 실패는 15분 뒤 재시도. 성공한 동일 상태는 보내지 않고, 장애→복구 전환만 보낸다.
     const pending = await sql`select key, title, active, first_seen as "firstSeen" from ops_alerts
-      where (notified_state is distinct from active) and (active or notified_state = true)
+      where not (key = any(${pausedAlerts}::text[]))
+        and (notified_state is distinct from active) and (active or notified_state = true)
         and (notified_at is null or notified_at < now() - interval '15 minutes')`;
     for (const p of pending) {
       const notice = operatorNotice(p.key as string, new Date(p.firstSeen as string).toISOString(), latest[0] as unknown as JobEntry | undefined);

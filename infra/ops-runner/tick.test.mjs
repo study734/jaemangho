@@ -126,3 +126,101 @@ it('실행 요약 로그는 허용한 상태 필드만 남기고 비밀값·웹�
   expect(line).not.toContain('test-secret');
   expect(line).not.toContain('discord.com');
 });
+
+// Worker가 백업 조회에 쓰는 GitHub 응답만 가짜 데이터로 대체한다.
+function backupRequests(modes) {
+  const f = requests();
+  const start = Date.parse('2026-12-12T18:40:00Z');
+  const artifact = (prefix, id) => ({ name: `${prefix}-${id}`, created_at: new Date(start).toISOString(), expired: false, workflow_run: { head_branch: 'main', id } });
+  let inspections = 0;
+  let mode;
+  const fetchFn = async (input, init) => {
+    const url = new URL(input);
+    if (url.hostname !== 'api.github.com') return f.fetchFn(input, init);
+    if (url.pathname.endsWith('/artifacts')) {
+      mode = modes[inspections++];
+      if (mode === 'error') return new Response(null, { status: 429 });
+      return Response.json({ artifacts: mode === 'stale' ? [] : [artifact('production-backup', 1), ...(mode === 'restore-stale' ? [] : [artifact('restore-verification', 2)])] });
+    }
+    const workflow = url.pathname.endsWith('/1') ? 'production-backup' : 'production-restore-check';
+    return Response.json({ path: `.github/workflows/${workflow}.yml`, head_branch: 'main', head_repository: { full_name: 'study734/jaemangho' }, event: 'schedule', conclusion: 'success' });
+  };
+  return {
+    inspect: (minutes, state) => tick({ state, secret: 'test-secret', webhook, fetchFn, now: start + minutes * 60_000, backupEnabled: true }),
+    messages: () => f.calls.filter(c => c.url.hostname === 'discord.com').map(c => JSON.parse(c.init.body).content),
+    inspections: () => inspections,
+  };
+}
+
+it('백업 조회가 첫 재시도에 성공하면 경보와 정상화 알림을 모두 생략한다', async () => {
+  const f = backupRequests(['error', 'healthy']);
+  let state = await f.inspect(0);
+  expect(state.status).toBe('backup_inspection_failed');
+  for (const minute of [5, 10]) state = await f.inspect(minute, state);
+  expect(f.inspections()).toBe(1);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(15, state);
+  expect(f.inspections()).toBe(2);
+  expect(state.status).toBe('healthy');
+  expect(f.messages()).toEqual([]);
+});
+
+it('백업 조회가 두 번 실패하고 정상화돼도 로그만 남긴다', async () => {
+  const f = backupRequests(['error', 'error', 'healthy']);
+  let state = await f.inspect(0);
+  state = await f.inspect(10, state);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(15, state);
+  expect(f.inspections()).toBe(2);
+  expect(runSummary(state)).toMatchObject({ status: 'backup_inspection_failed', backups: 'backup_inspection_failed', notified: 'healthy' });
+  state = await f.inspect(20, state);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(30, state);
+  expect(state.status).toBe('healthy');
+  expect(f.messages()).toEqual([]);
+});
+
+it('기존 버전에서 전송한 조회 오류를 불러와도 복구 메시지를 다시 보내지 않는다', async () => {
+  const f = backupRequests(['healthy']);
+  const state = await f.inspect(0, { status: 'backup_inspection_failed', notified: 'backup_inspection_failed' });
+  expect(state).toMatchObject({ status: 'healthy', notified: 'healthy', notificationFailed: false });
+  expect(f.messages()).toEqual([]);
+});
+
+it('설정되지 않은 웹훅이 정상 상태를 바꾸지 않는다', async () => {
+  const f = requests();
+  const state = await tick({ secret: 'test-secret', fetchFn: f.fetchFn, now: 1 });
+  expect(runSummary(state)).toMatchObject({ status: 'healthy', notificationConfigured: false, notificationFailed: false });
+});
+
+it('잘못된 웹훅은 장애를 가리지 않고 실제 통지 시점에만 전송 실패로 남긴다', async () => {
+  const f = requests({ failure: true });
+  const args = { secret: 'test-secret', webhook: 'invalid', fetchFn: f.fetchFn };
+  let state = await tick({ ...args, now: 1 });
+  expect(state).toMatchObject({ status: 'unavailable', notificationFailed: false });
+  state = await tick({ ...args, state, now: 600001 });
+  expect(runSummary(state)).toMatchObject({ status: 'unavailable', notificationConfigured: false, notificationFailed: true });
+  expect(state.notified).toBe('healthy');
+  expect(f.calls.every(c => c.url.hostname !== 'discord.com')).toBe(true);
+});
+
+it.each([['stale', 'backup_stale'], ['restore-stale', 'restore_stale']])('조회로 확인된 %s는 기존 10분 기준으로 한 번 알린다', async (mode, status) => {
+  const f = backupRequests([mode]);
+  let state = await f.inspect(0);
+  expect(state.status).toBe(status);
+  expect(f.messages()).toEqual([]);
+  state = await f.inspect(10, state);
+  await f.inspect(15, state);
+  expect(f.messages()).toHaveLength(1);
+  expect(f.messages()[0]).toContain(status);
+});
+
+it('채팅 복구가 필요 없는 응답에서도 운영 점검을 계속한다', async () => {
+  const fixture = requests();
+  const fetchFn = (url, init) => new URL(url).pathname === '/api/cron/recovery'
+    ? Promise.resolve(Response.json({ recovery: 'not_needed' })) : fixture.fetchFn(url, init);
+  const result = await tick({ secret: 'test-secret', webhook, fetchFn, now: 1 });
+  expect(result).toMatchObject({ status: 'healthy', recovery: 'not_needed', notificationFailed: false });
+  expect(fixture.calls.at(-1).url.pathname).toBe('/api/cron/ops');
+  expect(fixture.calls.some(({ url }) => url.hostname === 'discord.com')).toBe(false);
+});

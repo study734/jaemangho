@@ -3,6 +3,8 @@ import { openTestDb, testDbUrl } from './testing/db';
 
 // DB가 필요한 통합 테스트: TEST_DATABASE_URL이 있을 때만 실행한다 (CI에서는 Postgres 서비스 컨테이너를 사용).
 // 디스코드는 fetch를 가짜로 바꿔 대신하고, 로그인 라이브러리와 DB는 실제로 사용한다.
+vi.mock('@/server/auth', () => import('./auth'));
+
 const deferred = vi.hoisted(() => [] as Array<() => Promise<void>>);
 vi.mock('next/server', async (original) => ({
   ...await original<typeof import('next/server')>(),
@@ -55,6 +57,17 @@ describe.skipIf(!testDbUrl)('디스코드 로그인 흐름 (getUserInfo -> 세�
   afterEach(async () => {
     for (const work of deferred.splice(0)) await work();
     vi.unstubAllEnvs();
+  });
+
+  it.each(['/admin/set-role', '/admin/remove-user'])('외부 인증 경로 %s는 등록된 관리자 작업을 실행하지 않는다', async path => {
+    const { POST } = await import('../app/api/auth/[...all]/route');
+    const response = await POST(new Request(`http://localhost:3200/api/auth${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    }));
+    expect(response.status).toBe(404);
+    expect(await response.text()).toBe('Not Found');
   });
 
   it('서버 멤버가 아니면 로그인을 거부한다', async () => {

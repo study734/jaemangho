@@ -1,3 +1,4 @@
+import { GAME_RECOMMENDATIONS_ENABLED } from '../../../../lib/friend-features';
 import { after } from 'next/server';
 import { z } from 'zod';
 import { requireUser } from '@/server/viewer';
@@ -23,7 +24,7 @@ export async function POST(request: Request) {
   if (!input.ok) return input.response;
   try {
     const ids = await acceptSteamConsent(user.id, input.data.noticeVersion);
-    if (ids.length) after(async () => {
+    if (GAME_RECOMMENDATIONS_ENABLED && ids.length) after(async () => {
       try { await runSteamCollection('manual', { steamIds: ids }); }
       catch (error) { if (!(error instanceof SteamCollectionBusyError)) reportFailure('steam.consent.prepare', error); }
     });

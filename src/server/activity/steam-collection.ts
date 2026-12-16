@@ -32,8 +32,7 @@ function errorCode(error: unknown): string {
 }
 
 // 'manual': 동의·수집 요청 직후와 활동 설정 조회 때, 그 사람의 확인된 계정만 넘긴다(사용량과 무관).
-// 'scheduled': 매일 운영 보조 점검(/api/cron/ops-watchdog) 뒤에 대상 전체를 이어서 수집한다. 새 Cron 없이
-// 이미 DB를 깨운 요청 안에서 돌고, 채팅 예약 수집과 같은 무료 사용량 보호를 따른다(intent/0001-steam-regular-collection).
+// 'scheduled': 대상 전체를 수집할 때 무료 사용량 보호를 적용한다. 기본 예약 호출은 중단했다.
 export async function runSteamCollection(source: 'scheduled' | 'manual', options: SteamCollectionOptions = {}) {
   const { now = new Date(), maxAccounts = MAX_ACCOUNTS, budgetMs = 45_000, fetchLibrary = getLibrary } = options;
   if (!Number.isInteger(maxAccounts) || maxAccounts < 1 || maxAccounts > MAX_ACCOUNTS) throw new Error('Invalid account limit');
@@ -133,9 +132,7 @@ async function saveAccountState(steamId: string, at: Date, result: 'success' | '
   [steamId, at, result === 'success' ? at : null, result, code]);
 }
 
-// 운영 보조 점검(/api/cron/ops-watchdog)이 부르는 Steam 예약 수집(intent/0001). 점검이 DB를 쓴 뒤에만 돌아 Neon을 새로 깨우지 않는다.
-// 점검·요약과 합쳐 maxDuration 60초 안에 끝나도록 25초 예산이며, 남은 계정은 다음 날 이어서 한다.
-// 거부·실패는 점검 응답을 바꾸지 않도록 상태 문자열로 돌려주고, 응답에는 상태와 개수만 담는다.
+// 예약 실행용 진입점(intent/0001). 25초 예산으로 수집하고 결과에 상태와 개수만 담는다.
 export async function runScheduledSteamCollection(run: typeof runSteamCollection = runSteamCollection) {
   try {
     const result = await run('scheduled', { budgetMs: 25_000 });

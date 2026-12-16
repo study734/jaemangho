@@ -4,6 +4,7 @@ import { tick } from './tick.mjs';
 export const runSummary = state => ({
   event: 'ops-runner.tick', status: state.status, since: state.since, notified: state.notified,
   operations: state.operations?.status, recovery: state.recovery, backups: state.backups?.status,
+  notificationConfigured: !!state.notificationConfigured,
   notificationFailed: !!state.notificationFailed,
 });
 
@@ -23,7 +24,7 @@ export class OperationsRunner {
     try {
       const state = await tick({ state: await this.ctx.storage.get('state'), secret: this.env.CRON_SECRET, webhook: this.env.OPS_ALERT_WEBHOOK_URL, backupEnabled: this.env.OPS_BACKUP_ENABLED === '1' });
       await this.ctx.storage.put('state', state);
-      (state.status === 'healthy' ? console.log : console.warn)(JSON.stringify(runSummary(state)));
+      (state.status === 'healthy' && state.notificationConfigured ? console.log : console.warn)(JSON.stringify(runSummary(state)));
       return Response.json({ status: state.status, notificationFailed: state.notificationFailed, attention: needsAttention(state) });
     } finally { await this.ctx.storage.delete('lease'); }
   }

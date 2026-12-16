@@ -33,7 +33,7 @@ test('집계가 느려도 게임 찾기는 먼저 보이고 뜨거운 순간은 
     lock.release();
   }
   await expect(page.getByText('확인된 기록에서 오늘의 발견을 찾고 있어요.')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '게임 뽑기 알아보기' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '공통 게임 알아보기' })).toBeVisible();
 });
 
 test('최근 활동 조회 실패는 게임 찾기와 발견을 막거나 빈 기록으로 위장하지 않는다', async ({ page, context }) => {
@@ -45,7 +45,7 @@ test('최근 활동 조회 실패는 게임 찾기와 발견을 막거나 빈 �
     // 스트리밍 중 숨겨진 임시 HTML에도 같은 문구가 있을 수 있다. 실제 멤버 패널의 접근 가능한 안내를 확인한다.
     const notice = page.getByRole('complementary', { name: '멤버 활동과 최근 접속' }).getByRole('status').filter({ hasText: '최근 활동과 접속 기록을 불러오지 못했어요. 잠시 후 다시 확인해 주세요.' });
     await expect(notice).toBeVisible();
-    await expect(page.getByRole('button', { name: '게임 뽑기 알아보기' })).toBeVisible();
+    await expect(page.getByRole('button', { name: '공통 게임 알아보기' })).toBeVisible();
     await expect(page.getByRole('link', { name: '같이 할 게임 찾기', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '요즘 우리' })).toHaveCount(0);
     await mkdir('output/playwright', { recursive: true });

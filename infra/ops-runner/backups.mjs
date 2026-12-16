@@ -21,5 +21,8 @@ export async function backupFreshness({ state, fetchFn = fetch, now = Date.now()
     const backup = await valid('production-backup', 'production-backup', 36 * 3_600_000);
     const restore = await valid('restore-verification', 'production-restore-check', 8 * 86400_000);
     return { status: !backup ? 'backup_stale' : !restore ? 'restore_stale' : 'healthy', sampledAt: now };
-  } catch { return { status: 'backup_inspection_failed', sampledAt: now }; }
+  } catch {
+    // 캐시가 아닌 실제 조회가 연속으로 실패했을 때만 재시도 실패로 기록한다.
+    return { status: 'backup_inspection_failed', sampledAt: now, retryFailed: state?.status === 'backup_inspection_failed' };
+  }
 }

@@ -131,7 +131,7 @@ export function DiscoveryDeck({ cards, unavailable, selectedId }: DiscoveryFeed 
         {cards.map((c, i) => <li key={c.id}><button aria-label={`${i + 1}번째 발견`} aria-current={i === currentIndex || undefined} className={i <= currentIndex ? 'is-passed' : ''} onClick={() => go(i)} /></li>)}
       </ol>}
       <div className="dc-components">
-        <button className={`btn ${isRevealed ? 'btn-secondary' : 'btn-primary'}`} aria-expanded={isRevealed} aria-controls={resultId} onClick={() => setRevealed(previous => previous.includes(card.id) ? previous.filter(id => id !== card.id) : [...previous, card.id])}>{isRevealed ? '결과 접기' : card.kind === 'play' ? '게임 뽑기 알아보기' : '결과 공개'}</button>
+        <button className={`btn ${isRevealed ? 'btn-secondary' : 'btn-primary'}`} aria-expanded={isRevealed} aria-controls={resultId} onClick={() => setRevealed(previous => previous.includes(card.id) ? previous.filter(id => id !== card.id) : [...previous, card.id])}>{isRevealed ? '결과 접기' : card.kind === 'play' ? '공통 게임 알아보기' : '결과 공개'}</button>
         {cards.length > 1 && <>
           <button className="btn btn-secondary" aria-label="이전 발견" disabled={currentIndex === 0} onClick={() => go(currentIndex - 1)}>← 이전</button>
           <button className={`btn ${isRevealed && currentIndex < cards.length - 1 ? 'btn-primary' : 'btn-secondary'}`} aria-label="다음 발견" disabled={currentIndex === cards.length - 1} onClick={() => go(currentIndex + 1)}>{currentIndex === cards.length - 1 ? '여기까지 봤어' : isRevealed ? '다음 발견 →' : '다음 →'}</button>

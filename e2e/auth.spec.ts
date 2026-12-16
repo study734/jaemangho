@@ -12,7 +12,7 @@ test.describe('로그인하지 않은 방문자', () => {
   });
 
   test('모든 API가 거부된다', async ({ request }) => {
-    for (const path of ['/api/members', '/api/steam/members', '/api/steam/consent', '/api/steam/activity', '/api/steam/activity/start', '/api/steam/activity/callback', '/api/steam/missions?ids=76561190000000001,76561190000000002&appId=620', '/api/steam/games?ids=76561190000000001', '/api/steam/recommendations?ids=76561190000000001,76561190000000002', '/api/steam/deals?ids=76561190000000001,76561190000000002', '/api/admin?resource=users', '/api/riot?region=kr&path=/lol/league/v4/entries/by-puuid/a']) {
+    for (const path of ['/api/members', '/api/steam/members', '/api/steam/consent', '/api/steam/activity', '/api/steam/activity/start', '/api/steam/activity/callback', '/api/steam/games?ids=76561190000000001', '/api/steam/deals?ids=76561190000000001,76561190000000002', '/api/admin?resource=users', '/api/riot?region=kr&path=/lol/league/v4/entries/by-puuid/a']) {
       expect((await request.get(path)).status(), path).toBe(401);
     }
     // 크론 경로는 세션이 아니라 비밀값으로 보호된다. 이 환경에는 설정이 없어 503, 설정돼 있어도 인증 없이는 401.
@@ -75,4 +75,22 @@ test.describe('일반 사용자', () => {
     await page.goto('/lol');
     await expect(page).toHaveURL(/\/login$/);
   });
+});
+
+
+test('관리자 세션에서도 인증 API의 역할 변경과 계정 삭제는 사용할 수 없다', async ({ context, baseURL }) => {
+  await loginAs(context, await createUser('auth_routes_admin', 'E2E 인증 관리자', 'admin'));
+  const headers = { origin: new URL(baseURL!).origin };
+  for (const path of ['/admin/set-role', '/admin/remove-user']) {
+    const response = await context.request.post(`/api/auth${path}`, { data: {}, headers });
+    expect(response.status()).toBe(404);
+  }
+  for (const [action, allowed] of [['set-role', false], ['delete', false], ['ban', true], ['update', true]] as const) {
+    const response = await context.request.post('/api/auth/admin/has-permission', {
+      data: { permissions: { user: [action] } }, headers,
+    });
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toMatchObject({ success: allowed });
+  }
+  expect((await context.request.get('/api/admin?resource=users')).status()).toBe(200);
 });

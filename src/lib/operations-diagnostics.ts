@@ -1,3 +1,4 @@
+import { AUTOMATIC_CHAT_SYNC_ENABLED } from './friend-features';
 import { chatRecoveryPlan, MAX_RECOVERY_ATTEMPTS, transientChatError } from './chat-recovery';
 import type { JobEntry } from './operations';
 
@@ -19,7 +20,9 @@ export function chatDiagnosis(job: Pick<JobEntry, 'status' | 'result' | 'errorCo
     return { reason: reason ?? reasons.sync_failed, action: /discord_http_40[134]/.test(errorCode ?? '')
       ? '봇 토큰과 채널 보기·메시지 기록 읽기 권한을 확인한 뒤 재실행하세요.'
       : errorCode === 'database_schema' ? '배포 마이그레이션 성공 여부를 확인하세요. 적용된 SQL 파일은 수정하지 마세요.'
-        : transientChatError(errorCode) ? '일시 오류로 분류했습니다. 아래 자동 복구 상태에서 대기 시간·시도 횟수를 확인하세요. 저장된 페이지는 이어 받습니다.'
+        : transientChatError(errorCode) ? (AUTOMATIC_CHAT_SYNC_ENABLED
+          ? '일시 오류로 분류했습니다. 아래 자동 복구 상태에서 대기 시간·시도 횟수를 확인하세요. 저장된 페이지는 이어 받습니다.'
+          : '일시 오류로 분류했습니다. 필요하면 동기화를 직접 재실행하세요.')
           : '자동 복구를 멈췄습니다. 실행 ID와 실패 단계로 코드를 확인한 뒤 재실행하세요.' };
   }
   if (job.status === 'running') return { reason: '동기화 실행 중', action: '완료를 기다리세요. 5분 이상 지속되면 중단된 실행인지 확인하세요.' };
@@ -30,7 +33,9 @@ export function chatDiagnosis(job: Pick<JobEntry, 'status' | 'result' | 'errorCo
   parts.push(...(result?.warnings ?? []).map((code, index) => `${warnings[code] ?? '파생 집계 실패'}${result?.warningCodes?.[index] ? ` (${reasons[result.warningCodes[index]] ?? result.warningCodes[index]})` : ''}`));
   if (job.status === 'success') return { reason: '전체 채널 수집과 집계 완료', action: '추가 조치가 필요하지 않습니다.' };
   return { reason: parts.join(' · ') || '부분 완료(세부 원인 미기록)', action: (result?.rateLimited || result?.truncated) && !result.warnings?.length
-    ? '저장 위치부터 이어 받습니다. 최소 15분 대기 후 별도 복구 작업에서 자동 재시도합니다. 급하면 동기화 재실행을 누르세요. 예약 실행이 지연되면 재시도도 지연됩니다.'
+    ? (AUTOMATIC_CHAT_SYNC_ENABLED
+      ? '저장 위치부터 이어 받습니다. 최소 15분 대기 후 별도 복구 작업에서 자동 재시도합니다.'
+      : '자동 채팅 복구 중단. 동기화를 직접 재실행하면 저장된 위치부터 이어 받습니다.')
     : result?.channels === 0 ? '대상 채널 이름의 ⛵ 표시와 봇의 채널 접근 권한을 확인하세요.'
       : '수집한 메시지는 저장됐지만 수집 또는 집계가 미완료입니다. 해당 시각의 서버 로그를 확인하고 재실행하세요.' };
 }
@@ -68,6 +73,11 @@ export function recoveryTitle(key: string, original: string) {
 }
 
 export function recoveryDiagnosis(job: JobEntry, now: number) {
+  if (!AUTOMATIC_CHAT_SYNC_ENABLED) {
+    const attempt = job.result?.recoveryAttempt;
+    const history = attempt ? `이전 자동 복구 ${attempt}/${MAX_RECOVERY_ATTEMPTS}회 · ` : '';
+    return `${history}자동 채팅 복구 중단. 필요하면 동기화를 직접 실행하세요.`;
+  }
   const plan = chatRecoveryPlan(job, now);
   const count = `자동 복구 ${plan.attempt}/${MAX_RECOVERY_ATTEMPTS}회`;
   if (plan.state === 'exhausted') return `${count} · 자동 복구 중지: 6회 또는 48시간 상한. 원인을 해결한 뒤 수동 재실행하세요.`;

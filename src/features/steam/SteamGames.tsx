@@ -12,11 +12,11 @@ const hours = (minutes: number) => (minutes === 0 ? '0시간' : `${Math.max(1, M
 const duration = (minutes: number) => minutes < 60 ? `${minutes}분` : `${Math.floor(minutes / 60).toLocaleString()}시간${minutes % 60 ? ` ${minutes % 60}분` : ''}`;
 const scopeLabels = { all: '모두 보유', any: '일부 보유 포함', unowned: '아무도 미보유' };
 
-export function SteamGames(props: { initialQuery?: string; linkResult?: string; renderAnalysis?: (snapshot: GamesSnapshot) => ReactNode }) {
+export function SteamGames(props: { initialQuery?: string; linkResult?: string; recommendationNotice?: string; renderAnalysis?: (snapshot: GamesSnapshot) => ReactNode }) {
   return <SteamConsentGate><SteamGamesContent {...props} /></SteamConsentGate>;
 }
 
-function SteamGamesContent({ initialQuery = '', linkResult, renderAnalysis }: { initialQuery?: string; linkResult?: string;
+function SteamGamesContent({ initialQuery = '', linkResult, recommendationNotice, renderAnalysis }: { initialQuery?: string; linkResult?: string; recommendationNotice?: string;
   renderAnalysis?: (snapshot: GamesSnapshot) => ReactNode }) {
   const [model] = useState(() => createGamesModel(steamApi, initialQuery));
   const snapshot = useSyncExternalStore(model.subscribe, model.getSnapshot, model.getServerSnapshot);
@@ -38,7 +38,7 @@ function SteamGamesContent({ initialQuery = '', linkResult, renderAnalysis }: { 
     <div style={styles.container}>
       <header style={styles.header}>
         <h2 className="heading-3 visual-heading" style={styles.title}><ServiceMark service="steam" size={36} />같이 할 Steam 게임</h2>
-        <p style={styles.hint}>함께할 멤버의 플레이 기록과 동의한 저장 취향을 섞어 협동 게임을 찾아요. 프로필의 &quot;게임 세부 정보&quot;가 공개여야 보유 여부를 확인할 수 있습니다.</p>
+        <p style={styles.hint}>함께할 멤버의 보유 게임을 비교해요. 프로필의 &quot;게임 세부 정보&quot;가 공개여야 보유 여부를 확인할 수 있습니다.</p>
       </header>
 
 
@@ -49,7 +49,7 @@ function SteamGamesContent({ initialQuery = '', linkResult, renderAnalysis }: { 
       <div className="steam-query-area">
         <label htmlFor="steam-game-query">결과에서 게임 찾기</label>
         <div className="game-search"><div className="game-search-field"><UiIcon name="search" /><input id="steam-game-query" type="search" value={query} disabled={busy !== null} onChange={(e) => model.setQuery(e.target.value)} placeholder="게임 이름" maxLength={120} /></div>{query && <button className="btn btn-ghost" disabled={busy !== null} onClick={() => model.setQuery('')}>지우기</button>}</div>
-        {!result && !recommendations && <p className="game-search-hint">함께할 멤버를 선택하고 비교하거나 추천받으면{query.trim() ? ` “${query.trim()}”을(를)` : ' 게임을'} 결과에서 찾아요.</p>}
+        {!result && !recommendations && <p className="game-search-hint">함께할 멤버를 선택하고 비교하면{query.trim() ? ` “${query.trim()}”을(를)` : ' 게임을'} 결과에서 찾아요.</p>}
       </div>
 
       <section className="panel-hard" style={styles.panel}>
@@ -91,6 +91,7 @@ function SteamGamesContent({ initialQuery = '', linkResult, renderAnalysis }: { 
           </ul>
         )}
 
+        {!recommendationNotice ? <>
         <div style={styles.addRow} className="steam-compare-row">
           <label htmlFor="steam-recommend-scope" style={styles.hint}>추천 범위</label>
           <select id="steam-recommend-scope" className="text-input" value={scope} disabled={busy !== null} onChange={e => model.setScope(e.target.value as OwnershipScope)}>
@@ -111,6 +112,7 @@ function SteamGamesContent({ initialQuery = '', linkResult, renderAnalysis }: { 
           </button>
         </div>
         <p style={styles.hint}>2~20명을 선택해 주세요. {scope === 'all' ? '모두 보유한 게임만 추천해요.' : scope === 'any' ? '한 명 이상 보유한 게임을 포함하고, 보유 목록에 없는 멤버를 표시해요.' : 'Steam 인기·신규 목록에서 전원의 보유 목록에 없는 게임을 찾아요. 확인한 게임 특성과 참여자 취향을 함께 반영해요.'} 온라인 협동 지원을 확인해요. 아래 내 추천 데이터·취향 설정에서 좋아하거나 피하는 게임을 알려 주세요.</p>
+        </> : <p style={styles.hint}>{recommendationNotice}</p>}
 
         <div style={styles.addRow} className="steam-compare-row">
           <select className="text-input" value={mode} disabled={busy !== null} onChange={(e) => model.setMode(e.target.value as Mode)} aria-label="찾을 게임 종류">
@@ -123,7 +125,7 @@ function SteamGamesContent({ initialQuery = '', linkResult, renderAnalysis }: { 
         </div>
       </section>
 
-      <SteamTasteSettings linkResult={linkResult} />
+      <SteamTasteSettings linkResult={linkResult} recommendationsPaused={!!recommendationNotice} />
 
       <SteamDeals key={selected.join(',')} ids={selected} nameOf={nameOf} />
 

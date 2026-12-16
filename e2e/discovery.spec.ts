@@ -116,8 +116,8 @@ test('선별된 칭호·인물·비교 기록을 공개하고 반응·공유·�
     }
     await expect(deck.getByText(/오늘의 발견 끝/)).toBeVisible();
     await expect(deck.getByRole('button', { name: '다음 발견' })).toBeDisabled();
-    await deck.getByRole('button', { name: '게임 뽑기 알아보기' }).click();
-    await deck.getByRole('link', { name: '공통 게임 찾고 뽑기' }).click();
+    await deck.getByRole('button', { name: '공통 게임 알아보기' }).click();
+    await deck.getByRole('link', { name: '공통 게임 비교하기' }).click();
     await expect(page).toHaveURL(/\/steam$/);
   } finally {
     await db.query("delete from chat_messages where id like 'e2e_discovery_%'");
@@ -171,14 +171,14 @@ test('반응 저장 실패와 현재 목록에 없는 공유 기록을 명확히
   await expect(deck.getByText(/반응을 저장하지 못했어요/)).toBeVisible();
   await expect(deck.getByRole('button', { name: /재밌다/ })).toHaveAttribute('aria-pressed', 'false');
   await page.goto('/?discovery=play%3Asteam');
-  await deck.getByRole('button', { name: '게임 뽑기 알아보기' }).click();
-  await expect(deck.getByRole('link', { name: '공통 게임 찾고 뽑기' })).toBeVisible();
+  await deck.getByRole('button', { name: '공통 게임 알아보기' }).click();
+  await expect(deck.getByRole('link', { name: '공통 게임 비교하기' })).toBeVisible();
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => { throw new Error('blocked'); } }, configurable: true });
   });
   await page.reload();
-  await deck.getByRole('button', { name: '게임 뽑기 알아보기' }).click();
+  await deck.getByRole('button', { name: '공통 게임 알아보기' }).click();
   await deck.getByRole('button', { name: '친구에게 공유' }).click();
   await expect(deck.getByLabel('공유할 발견 링크')).toHaveValue(/discovery=play%3Asteam/);
   await expect(deck.getByText('편집자의 제안 · 보유 여부는 멤버 선택 후 확인', { exact: true })).toBeVisible();

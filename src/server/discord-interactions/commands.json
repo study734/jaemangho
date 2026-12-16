@@ -1,7 +1,7 @@
 [
   {
     "name": "게임추천",
-    "description": "함께할 친구들의 Steam 게임을 추천합니다",
+    "description": "Steam 게임추천 (현재 중단)",
     "type": 1,
     "options": [
       {
@@ -171,7 +171,7 @@
       },
       {
         "name": "시상식채널",
-        "description": "주간 시상식을 자동으로 올릴 채널 (비워 두면 끄기)",
+        "description": "시상식 게시 채널 설정 (현재 중단)",
         "type": 1,
         "options": [
           {
@@ -188,7 +188,7 @@
       },
       {
         "name": "시상식게시",
-        "description": "지난주 시상식을 지금 올리기 (주마다 한 번)",
+        "description": "지난주 시상식 게시 (현재 중단)",
         "type": 1
       },
       {
