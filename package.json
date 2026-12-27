@@ -20,7 +20,7 @@
   },
   "dependencies": {
     "@vercel/functions": "^3.13.0",
-    "better-auth": "^1.7.30",
+    "better-auth": "^1.7.32",
     "next": "^16.5.3",
     "pg": "^8.23.1",
     "react": "^19.3.1",
@@ -29,7 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
@@ -37,9 +37,9 @@
     "babel-plugin-react-compiler": "^1.0.0",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
-    "globals": "^17.15.0",
+    "globals": "^17.15.1",
     "typescript": "~6.0.2",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   }
 }
